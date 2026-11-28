@@ -1,9 +1,6 @@
 package com.bigdata;
 
 import java.io.IOException;
-import java.util.ArrayList;
-import java.util.List;
-
 import org.apache.hadoop.io.LongWritable;
 import org.apache.hadoop.io.Text;
 import org.apache.hadoop.mapred.FileSplit;
@@ -13,13 +10,16 @@ import org.apache.hadoop.mapred.Mapper;
 import org.apache.hadoop.mapred.OutputCollector;
 import org.apache.hadoop.mapred.Reporter;
 
-public class Mapper_job1 extends MapReduceBase
-        implements Mapper<LongWritable, Text, Text, Text> {
+public class Mapper_job1 extends MapReduceBase implements Mapper<LongWritable, Text, Text, Text> {
 
-    private static final int IDX_TITLE = 2;
-    private static final int IDX_LIKES = 8;
-    private static final int IDX_DISLIKES = 9;
-    private static final int MIN_COLUMNS = 10;
+    public enum BenchmarkCounters {
+        MAP_RECORDS_READ,
+        MAP_VALID_DISLIKES_GT_LIKES,
+        MAP_DISCARDED_LIKES_GE_DISLIKES,
+        MAP_REGION_US,
+        MAP_REGION_GB,
+        MAP_REGION_DE
+    }
 
     private String targetRegion = "ALL";
     private final Text outKey = new Text();
@@ -27,7 +27,7 @@ public class Mapper_job1 extends MapReduceBase
 
     @Override
     public void configure(JobConf job) {
-        String configured = job.get("video.target.region", "ALL").trim().toUpperCase();
+        String configured = job.get("yt.target.region", "ALL").trim().toUpperCase();
         if (!configured.isEmpty()) {
             this.targetRegion = configured;
         }
@@ -35,28 +35,80 @@ public class Mapper_job1 extends MapReduceBase
 
     @Override
     public void map(LongWritable key, Text value,
-            OutputCollector<Text, Text> output, Reporter reporter) throws IOException {
+                    OutputCollector<Text, Text> output,
+                    Reporter reporter) throws IOException {
 
         String line = value.toString();
-        if (line == null || line.trim().isEmpty()) {
+
+        // 1. Saltiamo la riga di intestazione (header) ed eventuali righe vuote
+        if (line.isEmpty() || line.startsWith("video_id,")) {
             return;
         }
 
-        if (line.startsWith("video_id,trending_date,")) {
-            return;
-        }
-
+        // 2. Rileviamo la regione dal nome del file (se disponibile) e applichiamo eventuale filtro
         String region = detectRegion(reporter);
         if (!"ALL".equals(targetRegion) && !targetRegion.equals(region)) {
             return;
         }
 
-        List<String> fields = parseCsvLine(line);
-        if (fields.size() < MIN_COLUMNS) {
+        // 3. Automa per estrarre:
+        //    colIndex 1 -> trending_date
+        //    colIndex 2 -> title
+        //    colIndex 8 -> likes
+        //    colIndex 9 -> dislikes
+        boolean inQuotes = false;
+        int colIndex = 0;
+        StringBuilder trendingDate = new StringBuilder();
+        StringBuilder titleSb = new StringBuilder();
+        StringBuilder likesSb = new StringBuilder();
+        StringBuilder dislikesSb = new StringBuilder();
+
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+
+            if (c == '"') {
+                if (inQuotes && i + 1 < line.length() && line.charAt(i + 1) == '"') {
+                    if (colIndex == 2) {
+                        titleSb.append('"');
+                    }
+                    i++;
+                } else {
+                    inQuotes = !inQuotes;
+                }
+            } else if (c == ',' && !inQuotes) {
+                colIndex++;
+                if (colIndex > 9) {
+                    break; // Abbiamo già tutto ciò che serve
+                }
+            } else if (colIndex == 1) {
+                trendingDate.append(c);
+            } else if (colIndex == 2) {
+                titleSb.append(c);
+            } else if (colIndex == 8) {
+                likesSb.append(c);
+            } else if (colIndex == 9) {
+                dislikesSb.append(c);
+            }
+        }
+
+        // 4. Controllo anti-righe spezzate su trending_date (XX.XX.XX)
+        String dateStr = trendingDate.toString().trim();
+        if (!dateStr.matches("\\d{2}\\.\\d{2}\\.\\d{2}")) {
             return;
         }
 
-        String title = fields.get(IDX_TITLE).trim().replace("\t", " ");
+        if (reporter != null) {
+            reporter.incrCounter(BenchmarkCounters.MAP_RECORDS_READ, 1L);
+            if ("US".equals(region)) {
+                reporter.incrCounter(BenchmarkCounters.MAP_REGION_US, 1L);
+            } else if ("GB".equals(region)) {
+                reporter.incrCounter(BenchmarkCounters.MAP_REGION_GB, 1L);
+            } else if ("DE".equals(region)) {
+                reporter.incrCounter(BenchmarkCounters.MAP_REGION_DE, 1L);
+            }
+        }
+
+        String title = titleSb.toString().trim().replace("\t", " ");
         if (title.isEmpty()) {
             return;
         }
@@ -64,16 +116,22 @@ public class Mapper_job1 extends MapReduceBase
         long likes;
         long dislikes;
         try {
-            likes = Long.parseLong(fields.get(IDX_LIKES).trim());
-            dislikes = Long.parseLong(fields.get(IDX_DISLIKES).trim());
+            likes = Long.parseLong(likesSb.toString().trim());
+            dislikes = Long.parseLong(dislikesSb.toString().trim());
         } catch (NumberFormatException e) {
             return;
         }
 
+        // 5. Filtro principale: dislikes > likes
         if (dislikes > likes) {
+            if (reporter != null) {
+                reporter.incrCounter(BenchmarkCounters.MAP_VALID_DISLIKES_GT_LIKES, 1L);
+            }
             outKey.set(title);
             outValue.set(region + "\t" + likes + "\t" + dislikes);
             output.collect(outKey, outValue);
+        } else if (reporter != null) {
+            reporter.incrCounter(BenchmarkCounters.MAP_DISCARDED_LIKES_GE_DISLIKES, 1L);
         }
     }
 
@@ -91,30 +149,5 @@ public class Mapper_job1 extends MapReduceBase
             }
         }
         return "UNKNOWN";
-    }
-
-    private List<String> parseCsvLine(String line) {
-        List<String> tokens = new ArrayList<>();
-        StringBuilder current = new StringBuilder();
-        boolean inQuotes = false;
-
-        for (int i = 0; i < line.length(); i++) {
-            char c = line.charAt(i);
-            if (c == '"') {
-                if (inQuotes && i + 1 < line.length() && line.charAt(i + 1) == '"') {
-                    current.append('"');
-                    i++;
-                } else {
-                    inQuotes = !inQuotes;
-                }
-            } else if (c == ',' && !inQuotes) {
-                tokens.add(current.toString());
-                current.setLength(0);
-            } else {
-                current.append(c);
-            }
-        }
-        tokens.add(current.toString());
-        return tokens;
     }
 }

@@ -1,4 +1,6 @@
 com/bigdata/Mapper_job1.class
+com/bigdata/Reducer_job1$ReduceCounters.class
+com/bigdata/Mapper_job1$BenchmarkCounters.class
 com/bigdata/App.class
 com/bigdata/Driver_job1.class
 com/bigdata/Reducer_job1.class
