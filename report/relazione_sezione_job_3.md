@@ -159,7 +159,7 @@ END PROGRAM
 
 ## 3. Risultati Ottenuti
 
-I risultati estratti dal file di output (`part-r-00000`) sono rimasti identici al variare delle tre modalità di esecuzione (Locale, Pseudo-Distributed senza YARN e Pseudo-Distributed con YARN). Di seguito sono riportati gli output esatti nella loro formattazione originale generata da Hadoop (`Text \t DoubleWritable`).
+I risultati estratti dal file di output (`part-r-00000`) sono rimasti identici al variare delle tre modalità di esecuzione (Locale, Pseudo-Distributed senza YARN e Pseudo-Distributed con YARN) come banalmente ci si aspettava. Il cambiamento dei risultati è osservabile al cambiare del tipo di dataset. Da notare come i risultati con il dataset intero e quello considerante le regioni US, GB, DE, CA, FR, RU, sono uguali perchè entrambi contengono la regione che ha la categoria più vista in assoluto, cioè la Russia. Di seguito sono riportati gli output esatti nella loro formattazione originale generata da Hadoop (`Text \t DoubleWritable`).
 
 ### Dataset 1 (`US_GB_DE`): US, GB, DE
 
