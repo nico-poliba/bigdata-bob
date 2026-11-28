@@ -18,7 +18,35 @@ Poiché il campo `category_id` nei file CSV può associarsi a categorie differen
   * *Elaborazione:* per ogni chiave calcola `sumViews` e `count`, ricavando la media `avgViews = (double) sumViews / count`. Confronta tale media con la variabile di istanza `maxAverageViews`, aggiornando `bestCategory` qualora trovi un valore superiore. Al termine dell'elaborazione di tutte le chiavi, il metodo `cleanup()` emette l'unica coppia vincitrice.
   * *Output:* una singola coppia `<Text, DoubleWritable>` rappresentante la categoria con media più alta e il relativo valore medio.
 
-### Pipeline di Elaborazione
+
+### Pipeline di Elaborazione semplificata
+
+```text
+Input CSV (Regioni YouTube) + File JSON (*_category_id.json in Distributed Cache)
+       │
+       ▼
+[ Mapper ]
+<"GB - CategoryID_28", 1450200>, <"RU - CategoryID_22", 215000000>, ...
+       │
+       ▼
+[ Shuffle & Sort ]
+<"GB - CategoryID_28", [1450200, 9805000, ...]>,
+<"RU - CategoryID_22", [215000000, 145084101, ...]>
+       │
+       ▼
+[ CategoryAvgReducer (1 Reduce Task) ]
+- reduce(): somma tutte le views e conta i video per ciascuna chiave,
+            calcola avgViews = sumViews / count e aggiorna (bestCategory, maxAverageViews)
+- cleanup(): emissione finale della sola coppia con la media più alta
+       │
+       ▼
+Output HDFS (part-r-00000)
+- Dataset 1 (US, GB, DE):          GB - CategoryID_28	8160140.516129033
+- Dataset 2 (US, GB, DE, CA, FR, RU): RU - CategoryID_22	1.8004205080444026E8
+- Dataset 3 (Tutte le 10 Regioni): RU - CategoryID_22	1.8004205080444026E8
+```
+
+### Pipeline di Elaborazione dettagliata
 
 ```text
 Input CSV (Regioni YouTube) + File JSON (*_category_id.json in Distributed Cache)
