@@ -152,43 +152,9 @@ Sono stati eseguiti **9 benchmark sperimentali** per il Job 2, combinando 3 dime
 
 ### Rappresentazione Grafica dei Tempi di Esecuzione
 
-#### 1. Confronto Tempi Real (s) per Ambiente e Dimensione Input
+![Confronto Tempi Real (s) per Ambiente e Dimensione Input — Job 2](img/istogramma_job_2.png)
 
-```mermaid
----
-config:
-  themeVariables:
-    xyChart:
-      plotColorPalette: "#5B9BD5, #1F4E78, #ED7D31"
----
-xychart-beta
-    title "Confronto Tempi Real (s) per Ambiente e Dimensione Input"
-    x-axis ["input_1 (170,72 MB)", "input_2 (353,59 MB)", "input_3 (514,16 MB)"]
-    y-axis "Tempo Real (secondi)" 0 --> 80
-    bar [13.136, 20.080, 18.772]
-    bar [11.118, 14.318, 14.706]
-    bar [43.918, 54.616, 74.674]
-```
-
-> **Legenda colori:** 🟦 **Azzurro** = Locale (`13,136s` | `20,080s` | `18,772s`) · 🟦 **Blu scuro** = Pseudo No YARN (`11,118s` | `14,318s` | `14,706s`) · 🟧 **Arancione** = Pseudo Con YARN (`43,918s` | `54,616s` | `74,674s`)
-
-#### 2. Andamento Tempi al Crescere del Dataset
-
-```mermaid
----
-config:
-  themeVariables:
-    xyChart:
-      plotColorPalette: "#5B9BD5, #1F4E78, #ED7D31"
----
-xychart-beta
-    title "Andamento Tempi al Crescere del Dataset (s)"
-    x-axis ["input_1 (3 Reg.)", "input_2 (6 Reg.)", "input_3 (10 Reg.)"]
-    y-axis "Tempo Real (secondi)" 0 --> 80
-    line [13.136, 20.080, 18.772]
-    line [11.118, 14.318, 14.706]
-    line [43.918, 54.616, 74.674]
-```
+![Andamento Tempi Real (s) al Crescere del Dataset — Job 2](img/grafico_linee_job_2.png)
 
 ### Osservazioni e Commento Critico
 
