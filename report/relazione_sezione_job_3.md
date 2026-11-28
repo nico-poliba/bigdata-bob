@@ -46,41 +46,6 @@ Output HDFS (part-r-00000)
 - Dataset 3 (Tutte le 10 Regioni): RU - CategoryID_22	1.8004205080444026E8
 ```
 
-### Pipeline di Elaborazione dettagliata
-
-```text
-Input CSV (Regioni YouTube) + File JSON (*_category_id.json in Distributed Cache)
-       │
-       ▼
-[ CategoryAvgMapper ]
-- setup(): estrae prefisso regione dal FileSplit (es. US, GB, RU) e carica <REGIONE>_category_id.json
-- map():
-  * Scarta la riga di intestazione ("video_id,...")
-  * Parsing CSV con regex (gestione virgolette e virgole interne)
-  * Estrazione di category_id (col. 4) e views (col. 7)
-  * Validazione numerica (views >= 0) e risoluzione titolo categoria (fallback: "CategoryID_<id>")
-  * Output intermedio: <"REGIONE - Categoria", views>
-    Esempio: <"GB - CategoryID_28", 1450200>, <"RU - CategoryID_22", 215000000>, ...
-       │
-       ▼
-[ Shuffle & Sort ]
-- Raggruppamento delle visualizzazioni per chiave <"REGIONE - Categoria">
-  Esempio: <"GB - CategoryID_28", [1450200, 9805000, ...]>,
-           <"RU - CategoryID_22", [215000000, 145084101, ...]>
-       │
-       ▼
-[ CategoryAvgReducer (1 Reduce Task) ]
-- reduce(): somma tutte le views e conta i video per ciascuna chiave,
-            calcola avgViews = sumViews / count e aggiorna (bestCategory, maxAverageViews)
-- cleanup(): emissione finale della sola coppia con la media più alta
-       │
-       ▼
-Output HDFS (part-r-00000)
-- Dataset 1 (US, GB, DE):          GB - CategoryID_28	8160140.516129033
-- Dataset 2 (US, GB, DE, CA, FR, RU): RU - CategoryID_22	1.8004205080444026E8
-- Dataset 3 (Tutte le 10 Regioni): RU - CategoryID_22	1.8004205080444026E8
-```
-
 ---
 
 ## 2. Pseudocodice
