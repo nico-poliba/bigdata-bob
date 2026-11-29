@@ -1,6 +1,7 @@
-## Preliminary Information
+## Informazioni preeliminari
 
 In questo progetto viene analizzato il dataset **Trending YouTube Video Statistics**, una raccolta giornaliera dei video di tendenza (*top trending videos*) pubblicati su YouTube nell'arco di diversi mesi. I dati coprono dieci regioni geografiche — **US, GB, DE, CA, FR** (Stati Uniti, Gran Bretagna, Germania, Canada, Francia) e **RU, MX, KR, JP, IN** (Russia, Messico, Corea del Sud, Giappone, India) — con fino a 200 video in tendenza registrati ogni giorno per ciascuna regione.
+Tutti i codici sorgente sono consultabili tramite il seguente link: example
 
 I job MapReduce progettati e implementati mediante il framework Hadoop sono tre:
 
@@ -10,7 +11,7 @@ I job MapReduce progettati e implementati mediante il framework Hadoop sono tre:
 
 ---
 
-## Dataset entry format
+## Forato del Dataset assegnato
 
 Ogni regione è rappresentata da un file in formato **CSV** (`<REGIONE>videos.csv`) contenente i metadati e le metriche di interazione dei video, affiancato da un file **JSON** (`<REGIONE>_category_id.json`) necessario per associare ciascun identificativo numerico di categoria (`category_id`) al corrispondente titolo testuale, poiché tale mappatura può variare da regione a regione.
 
@@ -26,7 +27,7 @@ Oltre ai campi mostrati in tabella, ogni record include ulteriori attributi qual
 
 ---
 
-## Processing the dataset
+## Processamento dei Dataset
 
 I dati di ingresso sono organizzati in file separati per singola regione (10 file CSV e 10 file JSON). Per valutare la scalabilità delle implementazioni MapReduce e confrontare i tempi di esecuzione nei diversi ambienti Hadoop (*Local*, *Pseudo-Distributed senza YARN* e *Pseudo-Distributed con YARN*), il dataset è stato suddiviso in tre sottoinsiemi di dimensione crescente:
 
