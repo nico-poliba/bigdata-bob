@@ -1,13 +1,14 @@
 ## Informazioni preeliminari
 
 In questo progetto viene analizzato il dataset **Trending YouTube Video Statistics**, una raccolta giornaliera dei video di tendenza (*top trending videos*) pubblicati su YouTube nell'arco di diversi mesi. I dati coprono dieci regioni geografiche — **US, GB, DE, CA, FR** (Stati Uniti, Gran Bretagna, Germania, Canada, Francia) e **RU, MX, KR, JP, IN** (Russia, Messico, Corea del Sud, Giappone, India) — con fino a 200 video in tendenza registrati ogni giorno per ciascuna regione.
-Tutti i codici sorgente sono consultabili tramite il seguente link: example
 
 I job MapReduce progettati e implementati mediante il framework Hadoop sono tre:
 
 1. **Job 1:** restituire i titoli dei video (`title`) per i quali il numero di *dislike* è maggiore del numero di *like*;
 2. **Job 2:** restituire i cinque canali (`channel_title`) con il maggior numero di presenze nelle classifiche dei video in tendenza;
 3. **Job 3:** restituire il titolo della categoria (`category title`) con il numero medio più alto di visualizzazioni (`views`).
+
+Tutti i codici sorgente sono consultabili tramite il seguente link: example
 
 ---
 
