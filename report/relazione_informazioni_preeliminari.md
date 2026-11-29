@@ -11,7 +11,7 @@ I job MapReduce progettati e implementati mediante il framework Hadoop sono tre:
 
 ---
 
-## Forato del Dataset assegnato
+## Formato del Dataset assegnato
 
 Ogni regione è rappresentata da un file in formato **CSV** (`<REGIONE>videos.csv`) contenente i metadati e le metriche di interazione dei video, affiancato da un file **JSON** (`<REGIONE>_category_id.json`) necessario per associare ciascun identificativo numerico di categoria (`category_id`) al corrispondente titolo testuale, poiché tale mappatura può variare da regione a regione.
 
