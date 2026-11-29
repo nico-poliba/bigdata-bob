@@ -1,5 +1,12 @@
 # Job 1: Individuazione dei Video con Numero di Dislikes Maggiore dei Likes
 
+## Ambiente di esecuzione - Hardware e Software
+
+**CPU**: Intel Core i5-7200u \
+**RAM**: 8gb \
+**OS**: openSUSE Tumbleweed (Linux 7.3.5-1-default) \
+**Operatore**: Vito Stefano Birardi
+
 ## 1. Descrizione e Pipeline MapReduce
 
 L'obiettivo del **Job 1** è individuare i titoli dei video YouTube (`title`) che, all'interno delle classifiche giornaliere dei video in tendenza, presentano un **numero di dislikes strettamente maggiore rispetto al numero di likes** ($\text{dislikes} > \text{likes}$).
