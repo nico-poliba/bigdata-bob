@@ -248,59 +248,6 @@ public class Driver_job1 {
         String framework = conf.get("mapreduce.framework.name", "local");
         String defaultFs = conf.get("fs.defaultFS", "file:///");
         String envMode = resolveEnvironmentMode(framework, defaultFs);
-
-        System.out.println("=== BENCHMARK START ===");
-        System.out.println("Label        : " + runLabel);
-        System.out.println("Region       : " + targetRegion);
-        System.out.println("Environment  : " + envMode);
-        System.out.println("Framework    : " + framework);
-        System.out.println("DefaultFS    : " + defaultFs);
-        System.out.println("Input        : " + inputPathStr + " (" + fileCount + " files, "
-                + String.format(Locale.US, "%.2f", inputSizeMb) + " MB)");
-        System.out.println("Output       : " + outputPathStr);
-
-        long startNs = System.nanoTime();
-        RunningJob runningJob = JobClient.runJob(conf);
-        long elapsedNs = System.nanoTime() - startNs;
-
-        double elapsedSec = elapsedNs / 1_000_000_000.0;
-        long elapsedMs = elapsedNs / 1_000_000L;
-
-        Counters counters = runningJob.getCounters();
-        long recordsRead = getCounterSafe(counters, Mapper_job1.BenchmarkCounters.MAP_RECORDS_READ);
-        long validDislikesGtLikes = getCounterSafe(counters, Mapper_job1.BenchmarkCounters.MAP_VALID_DISLIKES_GT_LIKES);
-        long discardedLikesGeDislikes = getCounterSafe(counters, Mapper_job1.BenchmarkCounters.MAP_DISCARDED_LIKES_GE_DISLIKES);
-        long regionUs = getCounterSafe(counters, Mapper_job1.BenchmarkCounters.MAP_REGION_US);
-        long regionGb = getCounterSafe(counters, Mapper_job1.BenchmarkCounters.MAP_REGION_GB);
-        long regionDe = getCounterSafe(counters, Mapper_job1.BenchmarkCounters.MAP_REGION_DE);
-        long uniqueTitlesOut = getCounterSafe(counters, Reducer_job1.ReduceCounters.REDUCE_UNIQUE_TITLES_EMITTED);
-
-        System.out.println("=== BENCHMARK RESULT ===");
-        System.out.printf(Locale.US, "Elapsed Real            : %.3f s (%d ms)%n", elapsedSec, elapsedMs);
-        System.out.println("Map Records Read        : " + recordsRead);
-        System.out.println("Valid (dislikes > likes): " + validDislikesGtLikes);
-        System.out.println("Discarded (likes >= dis): " + discardedLikesGeDislikes);
-        System.out.println("Unique Titles Output    : " + uniqueTitlesOut);
-        System.out.println("Region Counts (US/GB/DE): " + regionUs + " / " + regionGb + " / " + regionDe);
-        System.out.println("========================");
-
-        appendBenchmarkRow(
-                runLabel,
-                targetRegion,
-                envMode,
-                fileCount,
-                inputSizeMb,
-                recordsRead,
-                validDislikesGtLikes,
-                discardedLikesGeDislikes,
-                uniqueTitlesOut,
-                regionUs,
-                regionGb,
-                regionDe,
-                elapsedSec
-        );
-
-        System.out.println("Excel updated: " + new File(EXCEL_FILE_PATH).getAbsolutePath());
     }
 
     private static String resolveEnvironmentMode(String framework, String defaultFs) {
@@ -501,7 +448,7 @@ public class Mapper_job1 extends MapReduceBase implements Mapper<LongWritable, T
                 } else {
                     inQuotes = !inQuotes;
                 }
-            } else if (c == ',' && !inQuotes) {
+            } else if (c == ',' && !inQuotes) {"=== BENCHMARK START ===");
                 colIndex++;
                 if (colIndex > 9) {
                     break; // Abbiamo già tutto ciò che serve
