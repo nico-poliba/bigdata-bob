@@ -144,14 +144,6 @@ Sono stati eseguiti **9 benchmark sperimentali** per il Job 1, combinando le 3 d
 
 
 
-### Dettaglio Utilizzo CPU in Modalità Locale (`time`)
-
-| Dataset | User Time (s) | System Time (s) | Utilizzo CPU | Wall-Clock Total (s) |
-| :--- | :---: | :---: | :---: | :---: |
-| **`input_1`** (3 Regioni) | 23,22 | 1,58 | 193% | **12,837** |
-| **`input_2`** (6 Regioni) | 35,58 | 1,75 | 182% | **20,423** |
-| **`input_3`** (10 Regioni) | 40,54 | 2,82 | 160% | **27,018** |
-
 ### Rappresentazione Grafica dei Tempi di Esecuzione
 
 ```text
