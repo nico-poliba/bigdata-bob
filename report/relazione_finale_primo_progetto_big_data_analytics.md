@@ -48,7 +48,7 @@ In questo progetto viene analizzato il dataset **Trending YouTube Video Statisti
 
 I job MapReduce progettati e implementati mediante il framework **Apache Hadoop** sono tre:
 
-1. **Job 1:** restituire i titoli dei video (`title`) per i quali il numero di *dislike* è strettamente maggiore del numero di *like* ($\text{dislikes} > \text{likes}$);
+1. **Job 1:** restituire i titoli dei video (`title`) per i quali il numero di *dislike* è strettamente maggiore del numero di *like* (dislikes > likes);
 2. **Job 2:** restituire i cinque canali (`channel_title`) con il maggior numero di presenze nelle classifiche dei video in tendenza;
 3. **Job 3:** restituire il titolo della categoria (`category title`) con il numero medio più alto di visualizzazioni (`views`), integrando i dati con i file JSON regionali.
 
@@ -72,11 +72,11 @@ Oltre ai campi mostrati in tabella, ogni record include ulteriori attributi qual
 
 I dati di ingresso sono organizzati in file separati per singola regione (10 file CSV e 10 file JSON). Per valutare la scalabilità delle implementazioni MapReduce e confrontare i tempi di esecuzione nei diversi ambienti Hadoop, il dataset è stato suddiviso in **tre sottoinsiemi di dimensione crescente**:
 
-* **Dataset 1 (`input_1` — 3 Regioni, $170,72\text{ MB}$):** record relativi a `US, GB, DE` ($120.705$ record validi);
-* **Dataset 2 (`input_2` — 6 Regioni, $353,59\text{ MB}$):** record relativi a `US, GB, DE, CA, FR, RU` ($243.049$ record validi);
-* **Dataset 3 (`input_3` — 10 Regioni, $514,16\text{ MB}$):** l'intero dataset completo `US, GB, DE, CA, FR, RU, MX, KR, JP, IN` ($375.942$ record validi).
+* **Dataset 1 (`input_1` — 3 Regioni, 170,72 MB):** record relativi a `US, GB, DE` (120.705 record validi);
+* **Dataset 2 (`input_2` — 6 Regioni, 353,59 MB):** record relativi a `US, GB, DE, CA, FR, RU` (243.049 record validi);
+* **Dataset 3 (`input_3` — 10 Regioni, 514,16 MB):** l'intero dataset completo `US, GB, DE, CA, FR, RU, MX, KR, JP, IN` (375.942 record validi).
 
-Ciascun job è stato testato su **tre configurazioni di esecuzione Hadoop**, per un totale complessivo di **27 benchmark** ($3 \text{ job} \times 3 \text{ dataset} \times 3 \text{ modalità}$):
+Ciascun job è stato testato su **tre configurazioni di esecuzione Hadoop**, per un totale complessivo di **27 benchmark** (3  job \times 3  dataset \times 3  modalità):
 1. **Locale (*Local Mode*):** esecuzione su singola JVM tramite `LocalJobRunner` con lettura e scrittura su filesystem locale.
 2. **Pseudo-Distributed senza YARN (`Pseudo_NoYARN`):** esecuzione tramite `LocalJobRunner` appoggiata su HDFS distribuito emulato in locale (`NameNode` e `DataNode`).
 3. **Pseudo-Distributed con YARN (`Pseudo_ConYARN`):** esecuzione completa con gestione distribuita delle risorse e dei container tramite `ResourceManager`, `NodeManager` e `ApplicationMaster` su HDFS.
@@ -100,7 +100,7 @@ Durante la fase di lettura nei Mapper non è stato necessario modificare fisicam
 
 ### 2.1 Descrizione e Pipeline MapReduce
 
-L'obiettivo del **Job 1** è individuare i titoli dei video YouTube (`title`) che, all'interno delle classifiche giornaliere dei video in tendenza, presentano un **numero di dislikes strettamente maggiore rispetto al numero di likes** ($\text{dislikes} > \text{likes}$).
+L'obiettivo del **Job 1** è individuare i titoli dei video YouTube (`title`) che, all'interno delle classifiche giornaliere dei video in tendenza, presentano un **numero di dislikes strettamente maggiore rispetto al numero di likes** (dislikes > likes).
 
 Poiché un medesimo video può comparire in tendenza per più giorni consecutivi o in diverse regioni geografiche, la soluzione adottata prevede **un singolo job MapReduce** strutturato per filtrare i record direttamente in fase di *Map* (riducendo drasticamente il traffico di rete durante lo *Shuffle & Sort*) ed eseguire la deduplicazione dei titoli in fase di *Reduce*, garantendo l'emissione di ciascun titolo univoco una sola volta.
 
@@ -191,11 +191,11 @@ REDUCE(title, entries):
 
 ### 2.3 Risultati Ottenuti (Job 1)
 
-I contatori estratti al termine dell'esecuzione dei job (`Counters`) mostrano la distribuzione dei record analizzati, il numero di occorrenze che soddisfano la condizione $\text{dislikes} > \text{likes}$ e il numero di **titoli univoci** emessi nei file di output (`part-00000`). I risultati sono risultati perfettamente deterministici e identici in tutte e tre le modalità di esecuzione (Locale, Pseudo-Distributed senza YARN e Pseudo-Distributed con YARN).
+I contatori estratti al termine dell'esecuzione dei job (`Counters`) mostrano la distribuzione dei record analizzati, il numero di occorrenze che soddisfano la condizione dislikes > likes e il numero di **titoli univoci** emessi nei file di output (`part-00000`). I risultati sono risultati perfettamente deterministici e identici in tutte e tre le modalità di esecuzione (Locale, Pseudo-Distributed senza YARN e Pseudo-Distributed con YARN).
 
 #### Riepilogo Statistico per Dimensione del Dataset
 
-| Dataset | Regioni Incluse | File | Dim. (MB) | Record Validi Letti | Occorrenze ($\text{Dislikes} > \text{Likes}$) | Record Scartati ($\text{Likes} \ge \text{Dislikes}$) | Titoli Univoci Emessi | Incidenza % su Record Validi |
+| Dataset | Regioni Incluse | File | Dim. (MB) | Record Validi Letti | Occorrenze (Dislikes > Likes) | Record Scartati (Likes ≥ Dislikes) | Titoli Univoci Emessi | Incidenza % su Record Validi |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | **`input_1`** | US, GB, DE | 3 | 170,72 | 120.705 | **1.690** | 119.015 | **623** | 1,40% |
 | **`input_2`** | US, GB, DE, CA, FR, RU | 6 | 353,59 | 243.049 | **4.464** | 238.585 | **2.748** | 1,84% |
@@ -207,7 +207,7 @@ Come richiesto dalle specifiche del progetto per il Job 1, si riporta un estratt
 
 ```text
 #MeToo Backlash | November 22, 2017 Act 1 | Full Frontal on TBS
-$1,000,000,000 Yacht vs $1,000 Yacht!
+1,000,000,000 Yacht vs 1,000 Yacht!
 100% Proof That The Earth Is Flat!
 2018 YouTube Rewind: Everyone Controls Rewind | #YouTubeRewind
 Apple iPhone X Review: The Best Yet?
@@ -224,8 +224,8 @@ Reacting to Hate Comments!
 ```
 
 **Analisi dei risultati:**
-* **Selettività del filtro:** I video con più dislikes che likes rappresentano una netta minoranza dei contenuti in tendenza (tra l'$1,40\%$ e l'$1,84\%$ dei record totali), confermando che i video virali tendono generalmente a ricevere un feedback positivo.
-* **Effetto della deduplicazione:** Nel dataset `input_1` (US, GB, DE), le **1.690** occorrenze giornaliere corrispondono a **623** video distinti (una media di circa $2,71$ giorni/regioni di permanenza in classifica per video). Estendendo l'analisi a tutte e 10 le regioni (`input_3`), i record validi salgono a **6.886**, producendo **4.145** titoli univoci.
+* **Selettività del filtro:** I video con più dislikes che likes rappresentano una netta minoranza dei contenuti in tendenza (tra l'1,40\% e l'1,84\% dei record totali), confermando che i video virali tendono generalmente a ricevere un feedback positivo.
+* **Effetto della deduplicazione:** Nel dataset `input_1` (US, GB, DE), le **1.690** occorrenze giornaliere corrispondono a **623** video distinti (una media di circa 2,71 giorni/regioni di permanenza in classifica per video). Estendendo l'analisi a tutte e 10 le regioni (`input_3`), i record validi salgono a **6.886**, producendo **4.145** titoli univoci.
 
 ### 2.4 Analisi delle Performance (Benchmark Job 1)
 
@@ -242,15 +242,15 @@ Sono stati eseguiti **9 benchmark sperimentali** per il Job 1, combinando le 3 d
 
 #### Rappresentazione Grafica dei Tempi di Esecuzione (Job 1)
 
-![Confronto Tempi Real (s) per Ambiente e Dimensione Input — Job 1](https://github.com/nico-poliba/bigdata-bob/blob/main/report/img/grafico%20job_1_1.jpeg "tempi_exe_isto")
+![Confronto Tempi Real (s) per Ambiente e Dimensione Input — Job 1](img/grafico%20job_1_1.jpeg "tempi_exe_isto")
 
-![Andamento Tempi Real (s) al Crescere del Dataset — Job 1](https://github.com/nico-poliba/bigdata-bob/blob/main/report/img/grafico%20job_1.jpeg "tempi_exe_linee")
+![Andamento Tempi Real (s) al Crescere del Dataset — Job 1](img/grafico%20job_1.jpeg "tempi_exe_linee")
 
 #### Osservazioni e Commento Critico (Job 1)
 
-1. **Predominio della Modalità Locale e parallelismo multi-core:** L'esecuzione in modalità *Locale* registra le prestazioni migliori su tutti e tre i dataset ($12,837\text{ s}$, $20,423\text{ s}$ e $27,018\text{ s}$), raggiungendo un throughput di picco pari a $19,03\text{ MB/s}$. L'assenza dello strato di rete/RPC di HDFS consente una lettura diretta da filesystem locale, mentre l'utilizzo della CPU compreso tra il $160\%$ e il $193\%$ dimostra lo sfruttamento parallelo di più thread da parte del `LocalJobRunner`.
-2. **Scalabilità della modalità Pseudo-Distributed senza YARN (`Pseudo_NoYARN`):** L'esecuzione su HDFS senza YARN si colloca in posizione intermedia ($23,530\text{ s}$, $32,620\text{ s}$ e $34,630\text{ s}$), pagando rispetto alla modalità locale il costo di comunicazione tramite protocollo HDFS e la serializzazione I/O dei blocchi distribuiti. Tuttavia, mostra un'ottima scalabilità: passando da $353,59\text{ MB}$ (`input_2`) a $514,16\text{ MB}$ (`input_3`, $+45,4\%$ di dati), il tempo aumenta di soli $2,01\text{ s}$ ($+6,1\%$), portando il throughput da $10,84\text{ MB/s}$ a $14,85\text{ MB/s}$.
-3. **Confronto diretto YARN vs No YARN (`Pseudo_ConYARN` vs `Pseudo_NoYARN`):** L'introduzione di YARN su singola macchina comporta un tempo medio di $59,516\text{ s}$ contro i $30,260\text{ s}$ della modalità senza YARN, introducendo un overhead medio di **$+29,256\text{ s}$** e un fattore di rallentamento medio pari a **$1,94\text{x}$** (con un picco di $2,39\text{x}$ su `input_3`, dove l'allocazione di container separati per i 10 file di input tramite *ResourceManager*, *NodeManager* e *ApplicationMaster* genera una latenza di $+48,190\text{ s}$).
+1. **Predominio della Modalità Locale e parallelismo multi-core:** L'esecuzione in modalità *Locale* registra le prestazioni migliori su tutti e tre i dataset (12,837 s, 20,423 s e 27,018 s), raggiungendo un throughput di picco pari a 19,03 MB/s. L'assenza dello strato di rete/RPC di HDFS consente una lettura diretta da filesystem locale, mentre l'utilizzo della CPU compreso tra il 160\% e il 193\% dimostra lo sfruttamento parallelo di più thread da parte del `LocalJobRunner`.
+2. **Scalabilità della modalità Pseudo-Distributed senza YARN (`Pseudo_NoYARN`):** L'esecuzione su HDFS senza YARN si colloca in posizione intermedia (23,530 s, 32,620 s e 34,630 s), pagando rispetto alla modalità locale il costo di comunicazione tramite protocollo HDFS e la serializzazione I/O dei blocchi distribuiti. Tuttavia, mostra un'ottima scalabilità: passando da 353,59 MB (`input_2`) a 514,16 MB (`input_3`, +45,4\% di dati), il tempo aumenta di soli 2,01 s (+6,1\%), portando il throughput da 10,84 MB/s a 14,85 MB/s.
+3. **Confronto diretto YARN vs No YARN (`Pseudo_ConYARN` vs `Pseudo_NoYARN`):** L'introduzione di YARN su singola macchina comporta un tempo medio di 59,516 s contro i 30,260 s della modalità senza YARN, introducendo un overhead medio di **+29,256 s** e un fattore di rallentamento medio pari a **1,94x** (con un picco di 2,39x su `input_3`, dove l'allocazione di container separati per i 10 file di input tramite *ResourceManager*, *NodeManager* e *ApplicationMaster* genera una latenza di +48,190 s).
 
 ---
 
@@ -263,7 +263,7 @@ Sono stati eseguiti **9 benchmark sperimentali** per il Job 1, combinando le 3 d
 
 L'obiettivo del **Job 2** è individuare i **5 canali YouTube** (`channel_title`) che compaiono più frequentemente nelle classifiche giornaliere dei video di tendenza.
 
-A differenza di un approccio basato su due job concatenati, l'implementazione adottata utilizza **un singolo job MapReduce** con un solo task di riduzione (`numReduceTasks = 1`). Questa scelta elimina l'overhead di scrittura e rilettura su HDFS di file intermedi, sfruttando una struttura dati ordinata in memoria (`TreeSet`) all'interno del Reducer per mantenere dinamicamente i primi $N$ elementi (con $N = 5$ configurabile da riga di comando tramite il parametro `yt.top.n`).
+A differenza di un approccio basato su due job concatenati, l'implementazione adottata utilizza **un singolo job MapReduce** con un solo task di riduzione (`numReduceTasks = 1`). Questa scelta elimina l'overhead di scrittura e rilettura su HDFS di file intermedi, sfruttando una struttura dati ordinata in memoria (`TreeSet`) all'interno del Reducer per mantenere dinamicamente i primi N elementi (con N = 5 configurabile da riga di comando tramite il parametro `yt.top.n`).
 
 #### Pipeline di Elaborazione
 
@@ -416,10 +416,10 @@ Sono stati eseguiti **9 benchmark sperimentali** per il Job 2, combinando 3 dime
 
 #### Osservazioni e Commento Critico (Job 2)
 
-1. **Impatto dell'overhead di YARN su singola macchina:** L'esecuzione in modalità *Pseudo-Distributed con YARN* risulta sistematicamente la più lenta (media di $57,736\text{ s}$ contro $13,381\text{ s}$ senza YARN, con un rapporto medio di $4,31\text{x}$ e un overhead medio di $+44,355\text{ s}$). Ciò è dovuto al costo fisso di negoziazione delle risorse con il *ResourceManager*, allocazione dei container tramite *NodeManager* e avvio dell'*ApplicationMaster* su una singola macchina.
-2. **Efficienza della modalità Pseudo-Distributed senza YARN:** La configurazione *Pseudo No YARN* (esecuzione diretta tramite *LocalJobRunner* su HDFS) ottiene i tempi migliori su tutti i dataset ($11,118\text{ s}$, $14,318\text{ s}$ e $14,706\text{ s}$), scalando in modo quasi costante all'aumentare dei record da $120\text{k}$ a $375\text{k}$.
-3. **Andamento in modalità Locale tra 6 e 10 regioni (`input_2` vs `input_3`):** In modalità *Locale*, l'elaborazione completa su tutte e 10 le regioni (`input_3`, $514,16\text{ MB}$) richiede $18,772\text{ s}$, risultando leggermente più rapida rispetto al dataset a 6 regioni (`input_2`, $353,59\text{ MB}$), che ha impiegato $20,080\text{ s}$ ($-1,308\text{ s}$). Poiché entrambi i tempi restano nello stesso ordine di grandezza ($\approx 19\text{--}20\text{ s}$), questa lieve inversione è attribuibile al riutilizzo della *page cache* del sistema operativo, alle ottimizzazioni JIT della JVM nelle esecuzioni successive e alle normali oscillazioni di scheduling/I/O della macchina durante singole run.
-4. **Scalabilità e leggerezza computazionale del Job 2:** Grazie all'automa a stati nel Mapper (che interrompe la scansione della riga CSV subito dopo la colonna 3) e all'uso di un singolo Reducer con `TreeSet` in memoria, il volume di dati trasferiti nella fase di *Shuffle & Sort* è estremamente ridotto (solo coppie `<channel_title, 1>`). Di conseguenza, nelle modalità senza YARN il tempo di elaborazione resta inferiore ai $21\text{ s}$ anche sull'intero dataset da $514,16\text{ MB}$.
+1. **Impatto dell'overhead di YARN su singola macchina:** L'esecuzione in modalità *Pseudo-Distributed con YARN* risulta sistematicamente la più lenta (media di 57,736 s contro 13,381 s senza YARN, con un rapporto medio di 4,31x e un overhead medio di +44,355 s). Ciò è dovuto al costo fisso di negoziazione delle risorse con il *ResourceManager*, allocazione dei container tramite *NodeManager* e avvio dell'*ApplicationMaster* su una singola macchina.
+2. **Efficienza della modalità Pseudo-Distributed senza YARN:** La configurazione *Pseudo No YARN* (esecuzione diretta tramite *LocalJobRunner* su HDFS) ottiene i tempi migliori su tutti i dataset (11,118 s, 14,318 s e 14,706 s), scalando in modo quasi costante all'aumentare dei record da 120k a 375k.
+3. **Andamento in modalità Locale tra 6 e 10 regioni (`input_2` vs `input_3`):** In modalità *Locale*, l'elaborazione completa su tutte e 10 le regioni (`input_3`, 514,16 MB) richiede 18,772 s, risultando leggermente più rapida rispetto al dataset a 6 regioni (`input_2`, 353,59 MB), che ha impiegato 20,080 s (-1,308 s). Poiché entrambi i tempi restano nello stesso ordine di grandezza (\approx 19--20 s), questa lieve inversione è attribuibile al riutilizzo della *page cache* del sistema operativo, alle ottimizzazioni JIT della JVM nelle esecuzioni successive e alle normali oscillazioni di scheduling/I/O della macchina durante singole run.
+4. **Scalabilità e leggerezza computazionale del Job 2:** Grazie all'automa a stati nel Mapper (che interrompe la scansione della riga CSV subito dopo la colonna 3) e all'uso di un singolo Reducer con `TreeSet` in memoria, il volume di dati trasferiti nella fase di *Shuffle & Sort* è estremamente ridotto (solo coppie `<channel_title, 1>`). Di conseguenza, nelle modalità senza YARN il tempo di elaborazione resta inferiore ai 21 s anche sull'intero dataset da 514,16 MB.
 
 ---
 
@@ -581,7 +581,7 @@ I risultati estratti dal file di output (`part-r-00000`) sono rimasti identici a
 
 | Dataset | Categoria Vincitrice (`Regione - Categoria`) | Media Visualizzazioni (`DoubleWritable`) | Valore Esteso |
 | :--- | :--- | :---: | :---: |
-| **`US_GB_DE`** | `GB - CategoryID_28` | `8160140.516129033` | $\approx 8,16$ milioni |
+| **`US_GB_DE`** | `GB - CategoryID_28` | `8160140.516129033` | \approx 8,16 milioni |
 
 Output grezzo (`part-r-00000`):
 ```text
@@ -592,7 +592,7 @@ GB - CategoryID_28	8160140.516129033
 
 | Dataset | Categoria Vincitrice (`Regione - Categoria`) | Media Visualizzazioni (`DoubleWritable`) | Valore Esteso |
 | :--- | :--- | :---: | :---: |
-| **`US_GB_DE_CA_FR_RU`** | `RU - CategoryID_22` | `1.8004205080444026E8` | $\approx 180,04$ milioni |
+| **`US_GB_DE_CA_FR_RU`** | `RU - CategoryID_22` | `1.8004205080444026E8` | \approx 180,04 milioni |
 
 Output grezzo (`part-r-00000`):
 ```text
@@ -603,7 +603,7 @@ RU - CategoryID_22	1.8004205080444026E8
 
 | Dataset | Categoria Vincitrice (`Regione - Categoria`) | Media Visualizzazioni (`DoubleWritable`) | Valore Esteso |
 | :--- | :--- | :---: | :---: |
-| **`ALL REGIONS`** | `RU - CategoryID_22` | `1.8004205080444026E8` | $\approx 180,04$ milioni |
+| **`ALL REGIONS`** | `RU - CategoryID_22` | `1.8004205080444026E8` | \approx 180,04 milioni |
 
 Output grezzo (`part-r-00000`):
 ```text
@@ -612,10 +612,10 @@ RU - CategoryID_22	1.8004205080444026E8
 
 **Analisi dei risultati:**
 * **Significato degli ID restituiti:** nei risultati compare il formato di fallback `CategoryID_<id>` (dove `28` corrisponde a *Science & Technology* e `22` a *People & Blogs* nei file JSON di YouTube), indice del fatto che la mappatura da cache JSON non ha risolto il titolo testuale per lo split letto, attivando correttamente il meccanismo di sicurezza previsto nel Mapper.
-* **Perché i risultati del secondo e del terzo dataset sono identici:** `US_GB_DE_CA_FR_RU` e `ALL REGIONS` producono esattamente lo stesso risultato (`RU - CategoryID_22` con media `1.8004205080444026E8`, ovvero circa $180$ milioni di visualizzazioni) per tre motivi:
+* **Perché i risultati del secondo e del terzo dataset sono identici:** `US_GB_DE_CA_FR_RU` e `ALL REGIONS` producono esattamente lo stesso risultato (`RU - CategoryID_22` con media `1.8004205080444026E8`, ovvero circa 180 milioni di visualizzazioni) per tre motivi:
   1. Il secondo dataset è un **sottoinsieme stretto** del terzo dataset e include già i dati della regione **RU**.
   2. Poiché la chiave generata dal Mapper include il prefisso regionale (`RU - CategoryID_22`), l'aggiunta delle quattro nuove regioni (`MX`, `KR`, `JP`, `IN`) nel terzo dataset **non altera** in alcun modo i record e quindi la media calcolata per `RU - CategoryID_22`.
-  3. Nessuna delle categorie appartenenti alle quattro regioni aggiunte (`MX`, `KR`, `JP`, `IN`) raggiunge una media di visualizzazioni superiore a $\approx 180,04$ milioni; di conseguenza, il massimo globale rimane invariato.
+  3. Nessuna delle categorie appartenenti alle quattro regioni aggiunte (`MX`, `KR`, `JP`, `IN`) raggiunge una media di visualizzazioni superiore a \approx 180,04 milioni; di conseguenza, il massimo globale rimane invariato.
 
 ### 4.4 Analisi delle Performance (Benchmark Job 3)
 
@@ -637,10 +637,10 @@ Sono stati eseguiti **9 test sperimentali** per il Job 3, combinando i 3 dataset
 
 #### Osservazioni e Commento Critico (Job 3)
 
-1. **Andamento crescente dei tempi nei diversi ambienti:** Dai test emerge chiaramente che i tempi di esecuzione aumentano progressivamente (e dunque le prestazioni in termini di rapidità diminuiscono) passando dalla modalità **Locale** (media $26,516\text{ s}$) alla modalità **Pseudo-Distributed senza YARN** (media $33,386\text{ s}$) fino alla modalità **Pseudo-Distributed con YARN** (media $103,652\text{ s}$). Tale comportamento è pienamente atteso su una singola macchina virtuale.
-2. **Rallentamento in modalità Pseudo-Distributed senza YARN:** Rispetto alla modalità locale — in cui tutte le risorse sono dedicate direttamente all'esecuzione del job senza livelli intermedi — in modalità pseudo-distribuita si osserva un leggero ma costante rallentamento ($+1,409\text{ s}$ su 3 regioni, $+9,583\text{ s}$ su 6 regioni, $+9,619\text{ s}$ su 10 regioni). Questo è dovuto al fatto che la singola macchina deve istanziare e gestire **processi JVM separati** per emulare i demoni del sistema distribuito (come `NameNode` e `DataNode` su HDFS) e gestire la lettura/scrittura tramite il filesystem distribuito emulato.
-3. **Impatto dell'overhead di YARN:** La configurazione **Pseudo-Distributed con YARN** risulta la più lenta in assoluto (con un overhead medio di $+70,266\text{ s}$ rispetto alla versione senza YARN e tempi fino a $3,81\text{x}$ superiori). Su un singolo nodo, infatti, non si beneficia del parallelismo fisico di un vero cluster, ma si paga interamente l'overhead architetturale di YARN: l'esecuzione dei **nodi di gestione** (`ResourceManager` e `NodeManager`), la negoziazione delle risorse, l'avvio dell'`ApplicationMaster` e la **creazione/distruzione dei container** (con le rispettive JVM `YarnChild`) per ciascun Map e Reduce task.
-4. **Scalabilità rispetto alla dimensione del dataset:** All'interno di ciascuna modalità, il tempo cresce in modo regolare all'aumentare delle regioni elaborate. Si nota inoltre che il rapporto `YARN / No YARN` decresce dal $3,81\text{x}$ del dataset più piccolo al $2,71\text{x}$ dell'intero dataset: ciò conferma che l'overhead di YARN ha una forte componente fissa, che tende ad ammortizzarsi man mano che il volume dei dati da elaborare aumenta.
+1. **Andamento crescente dei tempi nei diversi ambienti:** Dai test emerge chiaramente che i tempi di esecuzione aumentano progressivamente (e dunque le prestazioni in termini di rapidità diminuiscono) passando dalla modalità **Locale** (media 26,516 s) alla modalità **Pseudo-Distributed senza YARN** (media 33,386 s) fino alla modalità **Pseudo-Distributed con YARN** (media 103,652 s). Tale comportamento è pienamente atteso su una singola macchina virtuale.
+2. **Rallentamento in modalità Pseudo-Distributed senza YARN:** Rispetto alla modalità locale — in cui tutte le risorse sono dedicate direttamente all'esecuzione del job senza livelli intermedi — in modalità pseudo-distribuita si osserva un leggero ma costante rallentamento (+1,409 s su 3 regioni, +9,583 s su 6 regioni, +9,619 s su 10 regioni). Questo è dovuto al fatto che la singola macchina deve istanziare e gestire **processi JVM separati** per emulare i demoni del sistema distribuito (come `NameNode` e `DataNode` su HDFS) e gestire la lettura/scrittura tramite il filesystem distribuito emulato.
+3. **Impatto dell'overhead di YARN:** La configurazione **Pseudo-Distributed con YARN** risulta la più lenta in assoluto (con un overhead medio di +70,266 s rispetto alla versione senza YARN e tempi fino a 3,81x superiori). Su un singolo nodo, infatti, non si beneficia del parallelismo fisico di un vero cluster, ma si paga interamente l'overhead architetturale di YARN: l'esecuzione dei **nodi di gestione** (`ResourceManager` e `NodeManager`), la negoziazione delle risorse, l'avvio dell'`ApplicationMaster` e la **creazione/distruzione dei container** (con le rispettive JVM `YarnChild`) per ciascun Map e Reduce task.
+4. **Scalabilità rispetto alla dimensione del dataset:** All'interno di ciascuna modalità, il tempo cresce in modo regolare all'aumentare delle regioni elaborate. Si nota inoltre che il rapporto `YARN / No YARN` decresce dal 3,81x del dataset più piccolo al 2,71x dell'intero dataset: ciò conferma che l'overhead di YARN ha una forte componente fissa, che tende ad ammortizzarsi man mano che il volume dei dati da elaborare aumenta.
 
 ---
 
@@ -664,10 +664,10 @@ Per offrire una visione d'insieme dell'intera campagna sperimentale, la tabella 
 
 ### 5.2 Discussione Critica Trasversale
 
-1. **Dominanza dell'overhead di YARN su singolo nodo:** In tutti e tre i job — indipendentemente dall'hardware o dalla presenza di virtualizzazione — la modalità *Pseudo-Distributed con YARN* è nettamente la più onerosa in termini temporali (con rapporti `YARN / No YARN` compresi tra $1,64\text{x}$ e $5,08\text{x}$). Questo dimostra sperimentalmente che YARN è progettato per scalare orizzontalmente su cluster multi-nodo: su una singola macchina, il costo di orchestrazione (*ResourceManager*, *NodeManager*, *ApplicationMaster*, container `YarnChild`) domina il tempo totale di elaborazione su dataset nell'ordine delle centinaia di MB.
+1. **Dominanza dell'overhead di YARN su singolo nodo:** In tutti e tre i job — indipendentemente dall'hardware o dalla presenza di virtualizzazione — la modalità *Pseudo-Distributed con YARN* è nettamente la più onerosa in termini temporali (con rapporti `YARN / No YARN` compresi tra 1,64x e 5,08x). Questo dimostra sperimentalmente che YARN è progettato per scalare orizzontalmente su cluster multi-nodo: su una singola macchina, il costo di orchestrazione (*ResourceManager*, *NodeManager*, *ApplicationMaster*, container `YarnChild`) domina il tempo totale di elaborazione su dataset nell'ordine delle centinaia di MB.
 2. **Differenze di costo computazionale tra i tre job:**
-   * **Job 2** risulta il più leggero in assoluto ($14,706\text{ s}$ su $514,16\text{ MB}$ in *Pseudo No YARN*): l'automa a stati interrompe la scansione già dopo la colonna 3 (`channel_title`) e il Reducer mantiene solo un `TreeSet` di dimensione $N=5$.
-   * **Job 1** presenta tempi leggermente superiori in fase di parsing poiché deve scansionare fino alla colonna 9 (`dislikes`), ma beneficia di un filtro molto selettivo nel Mapper ($< 2\%$ dei record emessi verso lo *Shuffle & Sort*).
+   * **Job 2** risulta il più leggero in assoluto (14,706 s su 514,16 MB in *Pseudo No YARN*): l'automa a stati interrompe la scansione già dopo la colonna 3 (`channel_title`) e il Reducer mantiene solo un `TreeSet` di dimensione N=5.
+   * **Job 1** presenta tempi leggermente superiori in fase di parsing poiché deve scansionare fino alla colonna 9 (`dislikes`), ma beneficia di un filtro molto selettivo nel Mapper (< 2\% dei record emessi verso lo *Shuffle & Sort*).
    * **Job 3** registra i tempi più elevati (anche in virtù dell'esecuzione all'interno di Oracle VirtualBox), poiché adotta il parsing tramite espressioni regolari (`Pattern.compile`) sull'intera riga CSV e gestisce il caricamento dei file JSON tramite *Distributed Cache* insieme al calcolo aggregato di somme e medie su tutte le categorie.
 3. **Confronto tra *Locale* e *Pseudo No YARN*:** In assenza di YARN, le due modalità restano sullo stesso ordine di grandezza. Nei Job 1 e 3 la modalità *Locale* risulta più rapida grazie all'accesso diretto al filesystem senza layer HDFS, mentre nel Job 2 la leggerezza del parsing e le condizioni di *page cache* / I/O dell'host nativo hanno favorito leggermente *Pseudo No YARN*.
 
