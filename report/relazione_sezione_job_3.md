@@ -203,12 +203,11 @@ Sono stati eseguiti **9 test sperimentali** per il Job 3, combinando i 3 dataset
 
 ### Tabella Comparativa dei Tempi di Esecuzione (Real)
 
-| Dataset | Regioni | Locale Real (s) | Pseudo No YARN Real (s) | Pseudo Con YARN Real (s) | Overhead YARN vs No YARN (s) | Rapporto YARN / No YARN |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
-| **`US_GB_DE`** | US, GB, DE | **20,190** | **21,599** | **82,376** *(1m 22,376s)* | +60,777 | 3,81x |
-| **`US_GB_DE_CA_FR_RU`** | US, GB, DE, CA, FR, RU | **23,902** | **33,485** | **106,222** *(1m 46,222s)* | +72,737 | 3,17x |
-| **`ALL REGIONS`** | Tutte (10 Regioni) | **35,455** | **45,074** | **122,359** *(2m 02,359s)* | +77,285 | 2,71x |
-| **MEDIA** | *Media sui 3 dataset* | **26,516** | **33,386** | **103,652** | **+70,266** | **3,10x** |
+| Dataset | Regioni | Dim. (MB) | Locale Real (s) | Pseudo No YARN Real (s) | Pseudo Con YARN Real (s) | Overhead YARN vs No YARN (s) | Rapporto YARN / No YARN |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`US_GB_DE`** | US, GB, DE | 170,72 | **20,190** | **21,599** | **82,376** *(1m 22,376s)* | +60,777 | 3,81x |
+| **`US_GB_DE_CA_FR_RU`** | US, GB, DE, CA, FR, RU | 353,59 | **23,902** | **33,485** | **106,222** *(1m 46,222s)* | +72,737 | 3,17x |
+| **`ALL REGIONS`** | Tutte (10 Regioni) | 514,16 | **35,455** | **45,074** | **122,359** *(2m 02,359s)* | +77,285 | 2,71x |
 
 ### Rappresentazione Grafica dei Tempi di Esecuzione
 
