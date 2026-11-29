@@ -146,8 +146,8 @@ Sono stati eseguiti **9 benchmark sperimentali** per il Job 1, combinando le 3 d
 
 ### Rappresentazione Grafica dei Tempi di Esecuzione
 
-![Rappresentazione tempi di esecuzione]( https://github.com/nico-poliba/bigdata-bob/blob/main/report/img/grafico%20job_1_1.jpeg "tmepi_exe_1")
-![Rappresentazione tempi di esecuzione]( https://github.com/nico-poliba/bigdata-bob/blob/main/report/img/grafico%20job_1.jpeg "tmepi_exe_1")
+![Rappresentazione tempi di esecuzione]( https://github.com/nico-poliba/bigdata-bob/blob/main/report/img/grafico%20job_1_1.jpeg "tempi_exe_isto")
+![Rappresentazione tempi di esecuzione]( https://github.com/nico-poliba/bigdata-bob/blob/main/report/img/grafico%20job_1.jpeg "tempi_exe_linee")
 
 
 ### Osservazioni e Commento Critico
