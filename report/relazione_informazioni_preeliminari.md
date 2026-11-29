@@ -8,7 +8,7 @@ I job MapReduce progettati e implementati mediante il framework Hadoop sono tre:
 2. **Job 2:** restituire i cinque canali (`channel_title`) con il maggior numero di presenze nelle classifiche dei video in tendenza;
 3. **Job 3:** restituire il titolo della categoria (`category title`) con il numero medio più alto di visualizzazioni (`views`).
 
-Tutti i codici sorgente sono consultabili tramite il seguente link: example
+**Tutti i codici sorgente sono consultabili tramite il seguente link: example**
 
 ---
 
