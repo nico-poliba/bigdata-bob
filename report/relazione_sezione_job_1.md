@@ -2,8 +2,8 @@
 
 ## Ambiente di esecuzione - Hardware e Software
 
-**CPU**: Intel Core i5-7200u \
-**RAM**: 8gb \
+**CPU**: Intel Core i5-7200u (4 CORE)\
+**RAM**: 8GB DDR3  \
 **OS**: openSUSE Tumbleweed (Linux 7.3.5-1-default) \
 **Operatore**: Vito Stefano Birardi
 
