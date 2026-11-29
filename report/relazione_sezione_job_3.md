@@ -277,14 +277,11 @@ public class CategoryAvgDriver {
         job.setMapperClass(CategoryAvgMapper.class);
         job.setReducerClass(CategoryAvgReducer.class);
 
-        // Impostato a 1 così il confronto globale del massimo in cleanup() avviene su tutte le chiavi
         job.setNumReduceTasks(1);
 
-        // Tipi intermedi emessi dal Mapper
         job.setMapOutputKeyClass(Text.class);
         job.setMapOutputValueClass(LongWritable.class);
 
-        // Tipi finali emessi dal Reducer
         job.setOutputKeyClass(Text.class);
         job.setOutputValueClass(DoubleWritable.class);
 
@@ -294,7 +291,6 @@ public class CategoryAvgDriver {
         FileInputFormat.addInputPath(job, inputPath);
         FileOutputFormat.setOutputPath(job, outputPath);
 
-        // Aggiunge automaticamente eventuali file *_category_id.json presenti nella cartella di input alla cache
         FileSystem fs = inputPath.getFileSystem(conf);
         if (fs.exists(inputPath) && fs.isDirectory(inputPath)) {
             for (FileStatus status : fs.listStatus(inputPath)) {
@@ -334,7 +330,6 @@ public class CategoryAvgMapper extends Mapper<LongWritable, Text, Text, LongWrit
     private final Map<String, String> categoryMap = new HashMap<>();
     private String regionPrefix = "UNKNOWN";
 
-    // Regex per CSV standard (gestisce campi tra virgolette contenenti virgole)
     private static final Pattern CSV_PATTERN = Pattern.compile("\"([^\"]*)\"|([^,]+)");
 
     @Override
@@ -343,12 +338,10 @@ public class CategoryAvgMapper extends Mapper<LongWritable, Text, Text, LongWrit
         Path filePath = fileSplit.getPath();
         String fileName = filePath.getName();
 
-        // Estrae il prefisso regione (es. US, GB, DE) dal nome del file CSV
         if (fileName.length() >= 2) {
             regionPrefix = fileName.substring(0, 2).toUpperCase();
         }
 
-        // Carica il corrispondente <REGION>_category_id.json se presente in DistributedCache o nella stessa cartella
         Path[] cacheFiles = context.getLocalCacheFiles();
         if (cacheFiles != null) {
             for (Path cachePath : cacheFiles) {
@@ -368,7 +361,6 @@ public class CategoryAvgMapper extends Mapper<LongWritable, Text, Text, LongWrit
             }
             String content = sb.toString();
 
-            // Estrae coppie "id": "..." e "title": "..." da ciascun item JSON
             Pattern itemPattern = Pattern.compile("\"id\"\\s*:\\s*\"([^\"]+)\".*?\"title\"\\s*:\\s*\"([^\"]+)\"", Pattern.DOTALL);
             Matcher matcher = itemPattern.matcher(content);
             while (matcher.find()) {
@@ -377,7 +369,6 @@ public class CategoryAvgMapper extends Mapper<LongWritable, Text, Text, LongWrit
                 categoryMap.put(id, title);
             }
         } catch (IOException e) {
-            // Se il JSON non è in cache, si farà fallback sull'ID categoria
         }
     }
 
@@ -395,13 +386,11 @@ public class CategoryAvgMapper extends Mapper<LongWritable, Text, Text, LongWrit
     public void map(LongWritable key, Text value, Context context) throws IOException, InterruptedException {
         String line = value.toString();
 
-        // Salta la riga di intestazione
         if (key.get() == 0 && line.startsWith("video_id,")) {
             return;
         }
 
         String[] fields = parseCsvLine(line);
-        // category_id è all'indice 4, views all'indice 7
         if (fields.length <= 7) {
             return;
         }
@@ -420,7 +409,6 @@ public class CategoryAvgMapper extends Mapper<LongWritable, Text, Text, LongWrit
 
             context.write(new Text(outKey), new LongWritable(views));
         } catch (NumberFormatException e) {
-            // Ignora righe malformate o con views non numeriche
         }
     }
 }
@@ -465,8 +453,6 @@ public class CategoryAvgReducer extends Reducer<Text, LongWritable, Text, Double
 
     @Override
     protected void cleanup(Context context) throws IOException, InterruptedException {
-        // Nota: funziona in modo esatto con 1 reducer (job.setNumReduceTasks(1)),
-        // come mostrato negli esempi delle slide.
         if (bestCategory != null) {
             context.write(new Text(bestCategory), new DoubleWritable(maxAverageViews));
         }
