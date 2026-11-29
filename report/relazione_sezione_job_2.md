@@ -1,4 +1,10 @@
 # Job 2: Top 5 Canali con il Maggior Numero di Video in Tendenza
+## Ambiente di esecuzione - Hardware e Software
+
+**CPU**: Intel Core i5-4300u \
+**RAM**: 8GB DDR3 \
+**OS**: Ubuntu 26.04.1 LTS \
+**Operatore**: Nicolas Bellomo
 
 ## 1. Descrizione e Pipeline MapReduce
 
