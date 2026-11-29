@@ -143,12 +143,11 @@ Sono stati eseguiti **9 benchmark sperimentali** per il Job 2, combinando 3 dime
 
 ### Tabella Comparativa dei Tempi di Esecuzione (Real)
 
-| Dataset | Regioni | Dim. (MB) | Record Validi | Locale Real (s) | Pseudo No YARN Real (s) | Pseudo Con YARN Real (s) | Overhead YARN vs No YARN (s) | Rapporto YARN / No YARN |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **`input_1`** | US, GB, DE | 170,72 | 120.705 | **13,136** | **11,118** | **43,918** | +32,800 | 3,95x |
-| **`input_2`** | US, GB, DE, CA, FR, RU | 353,59 | 243.049 | **20,080** | **14,318** | **54,616** | +40,298 | 3,81x |
-| **`input_3`** | Tutte (10 Regioni) | 514,16 | 375.942 | **18,772** | **14,706** | **74,674** | +59,968 | 5,08x |
-| **MEDIA** | *Media sui 3 dataset* | **346,16** | **246.565** | **17,329** | **13,381** | **57,736** | **+44,355** | **4,31x** |
+| Dataset | Regioni | Dim. (MB) | Locale Real (s) | Pseudo No YARN Real (s) | Pseudo Con YARN Real (s) | Overhead YARN vs No YARN (s) | Rapporto YARN / No YARN |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`input_1`** | US, GB, DE | 170,72 | **13,136** | **11,118** | **43,918** | +32,800 | 3,95x |
+| **`input_2`** | US, GB, DE, CA, FR, RU | 353,59 | **20,080** | **14,318** | **54,616** | +40,298 | 3,81x |
+| **`input_3`** | Tutte (10 Regioni) | 514,16 | **18,772** | **14,706** | **74,674** | +59,968 | 5,08x |
 
 ### Rappresentazione Grafica dei Tempi di Esecuzione
 
