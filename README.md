@@ -22,13 +22,12 @@ L'idea è di produrre un **unico documento finale** (es. in PDF, accompagnato da
 - **Descrizione e Pipeline MapReduce:** schema delle fasi (Map, eventuale Combiner/Reduce) e gestione del parsing CSV.
 - **Pseudocodice:** logica algoritmica sintetica (senza dettagli boilerplate di Java/Hadoop).
 - **Risultati ottenuti:** output estratti sui tre dataset (in base al perimetro previsto per il Job 1).
-- *(Nota: i tempi di esecuzione del Job 1 confluiscono anche nella sezione comparativa dei benchmark).*
 
 ### 3. Job 2 — Top 5 Canali per Numero di Video in Tendenza
 - **Descrizione e Pipeline MapReduce:** architettura a singolo job con `numReduceTasks = 1`, parsing CSV selettivo con controllo del formato data e mantenimento dei Top $N$ in memoria tramite struttura ordinata (`TreeSet`).
 - **Pseudocodice:** logica di `MAP`, `REDUCE` e fase finale di emissione (`CLOSE`).
 - **Risultati ottenuti:** classifica dei primi 5 canali per `input_1`, `input_2` e `input_3` con relativi conteggi.
-- *(Riferimento ai dati in `job2_relazione.md`).*
+
 
 ### 4. Job 3 — Categoria con Media di Visualizzazioni più Alta
 - **Descrizione e Pipeline MapReduce:** modalità di integrazione tra i record CSV (`category_id`, `views`) e i file JSON regionali per risolvere il nome della categoria, calcolo delle medie/aggregazioni.
