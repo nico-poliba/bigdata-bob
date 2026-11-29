@@ -137,10 +137,12 @@ Sono stati eseguiti **9 benchmark sperimentali** per il Job 1, combinando le 3 d
 
 | Dataset | Regioni | Dim. (MB) | Record Letti | Locale Real (s) | Locale Throughput (MB/s) | Pseudo No YARN Real (s) | Pseudo No YARN Throughput (MB/s) | Pseudo Con YARN Real (s) | Pseudo Con YARN Throughput (MB/s) | Overhead YARN vs No YARN (s) | Rapporto YARN / No YARN |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **`input_1`** | US, GB, DE | 170,72 | 120.705 | **12,837** | 13,30 | **23,53** | 28,67 | **42,253** | 4,04 | +36,298 | 7,10x |
-| **`input_2`** | US, GB, DE, CA, FR, RU | 353,59 | 243.049 | **20,423** | 17,31 | **32,62** | 45,12 | **53,475** | 6,61 | +45,638 | 6,82x |
-| **`input_3`** | Tutte (10 Regioni) | 514,16 | 375.942 | **27,018** | 19,03 | **34,63** | 56,84 | **82,820** | 6,21 | +73,775 | 9,16x |
-| **MEDIA** | *Media sui 3 dataset* | **346,16** | **246.565** | **20,093** | **16,55** | **30,26** | **43,54** | **59,516** | **5,62** | **+51,904** | **7,82x** |
+| **`input_1`** | US, GB, DE | 170,72 | 120.705 | **12,837** | 13,30 | **23,530** | 7,26 | **42,253** | 4,04 | **+18,723** | **1,80x** |
+| **`input_2`** | US, GB, DE, CA, FR, RU | 353,59 | 243.049 | **20,423** | 17,31 | **32,620** | 10,84 | **53,475** | 6,61 | **+20,855** | **1,64x** |
+| **`input_3`** | Tutte (10 Regioni) | 514,16 | 375.942 | **27,018** | 19,03 | **34,630** | 14,85 | **82,820** | 6,21 | **+48,190** | **2,39x** |
+| **MEDIA** | *Media sui 3 dataset* | **346,16** | **246.565** | **20,093** | **16,55** | **30,260** | **10,98** | **59,516** | **5,62** | **+29,256** | **1,94x** |
+
+
 
 ### Dettaglio Utilizzo CPU in Modalità Locale (`time`)
 
