@@ -1,5 +1,12 @@
 # Job 3: Categoria con il Maggior Numero Medio di Visualizzazioni
 
+## Ambiente di esecuzione - Hardware e Software
+
+**CPU**: AMD Ryzen 7 5700U - Limitazione a 6 core\
+**RAM**: 8192 MB \
+**OS**: Ubuntu 25.04 (Plucky Puffin) (64 bit) - Eseguito su Oracle VirtualBox\
+**Operatore**: Giuseppe Oliva
+
 ## 1. Descrizione e Pipeline MapReduce
 
 L'obiettivo del **Job 3** è individuare la categoria YouTube (`category title`) che registra il **numero medio più alto di visualizzazioni** (*highest average number of views*) all'interno del dataset dei video in tendenza.
