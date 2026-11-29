@@ -40,18 +40,17 @@ public class Mapper_job1 extends MapReduceBase implements Mapper<LongWritable, T
 
         String line = value.toString();
 
-        // 1. Saltiamo la riga di intestazione (header) ed eventuali righe vuote
+        
         if (line.isEmpty() || line.startsWith("video_id,")) {
             return;
         }
 
-        // 2. Rileviamo la regione dal nome del file (se disponibile) e applichiamo eventuale filtro
         String region = detectRegion(reporter);
         if (!"ALL".equals(targetRegion) && !targetRegion.equals(region)) {
             return;
         }
 
-        // 3. Automa per estrarre:
+        //    Automa per estrarre:
         //    colIndex 1 -> trending_date
         //    colIndex 2 -> title
         //    colIndex 8 -> likes
@@ -78,7 +77,7 @@ public class Mapper_job1 extends MapReduceBase implements Mapper<LongWritable, T
             } else if (c == ',' && !inQuotes) {
                 colIndex++;
                 if (colIndex > 9) {
-                    break; // Abbiamo già tutto ciò che serve
+                    break; 
                 }
             } else if (colIndex == 1) {
                 trendingDate.append(c);
@@ -91,7 +90,7 @@ public class Mapper_job1 extends MapReduceBase implements Mapper<LongWritable, T
             }
         }
 
-        // 4. Controllo anti-righe spezzate su trending_date (XX.XX.XX)
+        
         String dateStr = trendingDate.toString().trim();
         if (!dateStr.matches("\\d{2}\\.\\d{2}\\.\\d{2}")) {
             return;
@@ -122,7 +121,7 @@ public class Mapper_job1 extends MapReduceBase implements Mapper<LongWritable, T
             return;
         }
 
-        // 5. Filtro principale: dislikes > likes
+        
         if (dislikes > likes) {
             if (reporter != null) {
                 reporter.incrCounter(BenchmarkCounters.MAP_VALID_DISLIKES_GT_LIKES, 1L);
