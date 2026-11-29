@@ -211,27 +211,9 @@ Sono stati eseguiti **9 test sperimentali** per il Job 3, combinando i 3 dataset
 
 ### Rappresentazione Grafica dei Tempi di Esecuzione
 
-```text
-Tempo Real (s)
-130 |                                                        █ [122,359s]
-120 |                                                        █
-110 |                                   █ [106,222s]         █
-100 |                                   █                    █
- 90 |              █ [82,376s]          █                    █
- 80 |              █                    █                    █
- 70 |              █                    █                    █
- 60 |              █                    █                    █
- 50 |              █                    █               █    █ [45,074s]
- 40 |              █                    █          █    █    █ [35,455s]
- 30 |              █               █    █          █    █    █
- 20 |    █    █    █          █    █    █          █    █    █
- 10 |    █    █    █          █    █    █          █    █    █
-  0 +--------------------------------------------------------------
-         US_GB_DE         US_GB_DE_CA_FR_RU          ALL REGIONS
-         (3 Regioni)         (6 Regioni)            (10 Regioni)
+![Confronto Tempi Real (s) per Ambiente e Dimensione Input — Job 2](img/istogramma_job_3.jpeg)
 
-    Legenda:  Colonna 1 = Locale   |   Colonna 2 = Pseudo No YARN   |   Colonna 3 = Pseudo Con YARN
-```
+![Andamento Tempi Real (s) al Crescere del Dataset — Job 2](img/grafico_linee_job_3.jpeg)
 
 ### Osservazioni e Commento Critico
 
