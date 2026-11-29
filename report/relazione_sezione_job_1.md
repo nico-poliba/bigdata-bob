@@ -146,23 +146,9 @@ Sono stati eseguiti **9 benchmark sperimentali** per il Job 1, combinando le 3 d
 
 ### Rappresentazione Grafica dei Tempi di Esecuzione
 
-```text
-Tempo Real (s)
- 90 |                                                        █ [82,820s]
- 80 |                                                        █
- 70 |                                                        █
- 60 |                                   █ [53,475s]          █
- 50 |              █ [42,253s]          █                    █
- 40 |              █                    █                    █
- 30 |              █                    █               █    █ [27,018s]
- 20 |              █               █    █ [20,423s]     █    █
- 10 |    █         █ [12,837s]     █    █               █    █ [9,045s]
-  0 +--------------------------------------------------------------
-         input_1 (3 Reg.)      input_2 (6 Reg.)     input_3 (10 Reg.)
-         [170,72 MB]           [353,59 MB]          [514,16 MB]
+![Rappresentazione tempi di esecuzione]( https://github.com/nico-poliba/bigdata-bob/blob/main/report/img/grafico%20job_1_1.jpeg "tmepi_exe_1")
+![Rappresentazione tempi di esecuzione]( https://github.com/nico-poliba/bigdata-bob/blob/main/report/img/grafico%20job_1.jpeg "tmepi_exe_1")
 
-    Legenda:  Colonna 1 = Locale   |   Colonna 2 = Pseudo No YARN   |   Colonna 3 = Pseudo Con YARN
-```
 
 ### Osservazioni e Commento Critico
 
