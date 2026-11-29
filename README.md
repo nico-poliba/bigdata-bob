@@ -46,7 +46,7 @@ L'idea è di produrre un **unico documento finale** (es. in PDF, accompagnato da
 ---
 
 ## Checklist Operativa per il Gruppo
-- [ ] Allineare i nomi dei file `.md` / sezioni di ciascun membro del team su `main` (o tramite branch/PR).
-- [ ] Verificare che tutti i 27 tempi di esecuzione siano coerenti nelle unità di misura e nelle etichette dei dataset.
-- [ ] Controllare che pseudocodice, tabelle e grafici siano leggibili nell'esportazione PDF finale.
-- [ ] Allegare/verificare tutti i sorgenti `.java` prima della consegna del 30 novembre.
+- [X] Allineare i nomi dei file `.md` / sezioni di ciascun membro del team su `main` (o tramite branch/PR).
+- [X] Verificare che tutti i 27 tempi di esecuzione siano coerenti nelle unità di misura e nelle etichette dei dataset.
+- [X] Controllare che pseudocodice, tabelle e grafici siano leggibili nell'esportazione PDF finale.
+- [X] Allegare/verificare tutti i sorgenti `.java` prima della consegna del 30 novembre.
