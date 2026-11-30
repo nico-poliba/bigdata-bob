@@ -15,7 +15,36 @@ Poiché il campo `category_id` nei file CSV può corrispondere a categorie diver
 
 Anche in questo caso si adotta **un singolo job MapReduce** con un solo task di riduzione (`numReduceTasks = 1`). Il Mapper risolve il titolo della categoria tramite il JSON della regione corrispondente e aggrega globalmente per titolo (`<categoryTitle, views>`), mentre il Reducer calcola la media per ogni categoria in `reduce()` e seleziona l'unico massimo globale nella fase finale `cleanup()`, evitando un secondo job concatenato.
 
-### Pipeline di Elaborazione
+### Pipeline di Elaborazione semplificata
+
+```text
+Input CSV (solo file *.csv) + File JSON (*_category_id.json in Distributed Cache)
+       │
+       ▼
+[ CategoryAvgMapper ]
+- setup(): carica <REGIONE>_category_id.json dalla Distributed Cache
+- map(): estrae (category_id, views) via automa a stati, valida trending_date e risolve category_id -> categoryTitle
+  Esempio output: <"Music", 12450300>, <"Entertainment", 1450200>, <"Music", 6820100>, ...
+       │
+       ▼
+[ Shuffle & Sort ]
+<"Entertainment", [1450200, 980500, ...]>,
+<"Music", [12450300, 6820100, ...]>
+       │
+       ▼
+[ CategoryAvgReducer (1 Reduce Task) ]
+- reduce(): somma tutte le views e conta i video per ciascuna categoria,
+            calcola avgViews = sumViews / count e aggiorna (bestCategory, maxAverageViews)
+- cleanup(): emissione finale della sola coppia con la media più alta
+       │
+       ▼
+Output HDFS (part-r-00000)
+- Dataset 1 (US, GB, DE):             Music	9601629.684264094
+- Dataset 2 (US, GB, DE, CA, FR, RU): Music	7360559.370997824
+- Dataset 3 (Tutte le 10 Regioni):    Music	6020771.720915463
+```
+
+### Pipeline di Elaborazione in dettaglio
 
 ```text
 Input CSV (solo file *.csv) + File JSON (*_category_id.json in Distributed Cache)
@@ -143,22 +172,22 @@ Sono stati eseguiti **9 benchmark sperimentali** per il Job 3, combinando 3 dime
 
 | Dataset | Regioni | Dim. (MB) | Locale Real (s) | Locale Throughput (MB/s) | Pseudo No YARN Real (s) | Pseudo No YARN Throughput (MB/s) | Pseudo Con YARN Real (s) | Pseudo Con YARN Throughput (MB/s) | Overhead YARN vs No YARN (s) | Rapporto YARN / No YARN |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **`input_1`** | US, GB, DE | 170,72 | **[...]** | **[...]** | **[...]** | **[...]** | **[...]** | **[...]** | [...] | [...]x |
-| **`input_2`** | US, GB, DE, CA, FR, RU | 353,59 | **[...]** | **[...]** | **[...]** | **[...]** | **[...]** | **[...]** | [...] | [...]x |
-| **`input_3`** | Tutte (10 Regioni) | 514,16 | **[...]** | **[...]** | **[...]** | **[...]** | **[...]** | **[...]** | [...] | [...]x |
+| **`input_1`** | US, GB, DE | 170,72 | **9,813** | **17,40** | **27,361** | **6,24** | **66,434** | **2,57** | 39,07 | 2,43x |
+| **`input_2`** | US, GB, DE, CA, FR, RU | 353,59 | **11,933** | **29,63** | **34,212** | **10,34** | **85,96** | **4,11** | 51,75 | 2,51x |
+| **`input_3`** | Tutte (10 Regioni) | 514,16 | **14,094** | **36,48** | **42,01** | **12,24** | **91,839** | **5,60** | 49,83 | 2,19x |
 
 ### Rappresentazione Grafica dei Tempi di Esecuzione
 
-![Confronto Tempi Real (s) per Ambiente e Dimensione Input — Job 3](img/istogramma_job_3.jpeg)
+![Confronto Tempi Real (s) per Ambiente e Dimensione Input — Job 3](Gemini_Generated_Image_f7rrymf7rrymf7rr)
 
-![Andamento Tempi Real (s) al Crescere del Dataset — Job 3](img/grafico_linee_job_3.jpeg)
+![Andamento Tempi Real (s) al Crescere del Dataset — Job 3](Gemini_Generated_Image_f7rrymf7rrymf7rr(1))
 
 ### Osservazioni e Commento Critico
 
 1. **Rallentamento in modalità Pseudo-Distributed senza YARN rispetto al Locale:** Passando dalla modalità *Locale* alla modalità *Pseudo-Distributed senza YARN*, i tempi di esecuzione aumentano. Ciò avviene perché la singola macchina virtuale deve istanziare e gestire **processi JVM separati** per simulare la rete pseudo-distribuita (in particolare i demoni HDFS `NameNode` e `DataNode`), introducendo un costo aggiuntivo di comunicazione e gestione del filesystem distribuito emulato.
 2. **Impatto dell'overhead di YARN su singola macchina:** La modalità *Pseudo-Distributed con YARN* risulta sistematicamente la più lenta. Su un singolo nodo, infatti, non si sfrutta il parallelismo fisico di un vero cluster multi-nodo, ma si paga interamente l'overhead legato all'esecuzione dei demoni di gestione (`ResourceManager` e `NodeManager`), all'avvio dell'`ApplicationMaster` e alla **creazione e distruzione dei container** per ogni Map e Reduce task.
 3. **Differenza minima tra `input_2` e `input_3` in modalità YARN:** La differenza contenuta nei tempi di esecuzione osservata tra `input_2` (6 regioni) e `input_3` (10 regioni) in ambiente YARN può essere spiegata dal fatto che parte dei dati e dei blocchi già elaborati nelle run precedenti rimane **salvata nella cache di sistema** (*page cache* del sistema operativo / buffer di memoria), velocizzando le operazioni di lettura su disco e attenuando l'impatto dell'aumento di dimensione del dataset.
-4. **Efficienza del nuovo parser CSV e filtraggio degli input:** L'introduzione dell'automa a stati (che interrompe la lettura della riga subito dopo la colonna 7, `views`) e l'esclusione dei file JSON dagli input del Mapper tramite il Driver riducono sensibilmente il carico computazionale in fase di Map, mantenendo al minimo anche il traffico di rete in fase di *Shuffle & Sort*.
+4. **Scalabilità rispetto alla dimensione del dataset:** All'interno di ciascuna modalità, il tempo cresce in modo più o meno regolare all'aumentare delle regioni elaborate. Si nota inoltre che il rapporto `YARN / No YARN` decresce dal $2,43\text{x}$ del dataset più piccolo al $2,19\text{x}$ dell'intero dataset: ciò conferma che l'overhead di YARN ha una forte componente fissa, che tende ad ammortizzarsi man mano che il volume dei dati da elaborare aumenta.
 
 ## 5. Codice Sorgente (Appendice Job 3)
 
