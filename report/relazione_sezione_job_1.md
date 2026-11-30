@@ -161,6 +161,10 @@ Sono stati eseguiti **9 benchmark sperimentali** sul codice ottimizzato (con `Nu
 
 ### Rappresentazione Grafica dei Tempi di Esecuzione
 
+![Confronto Tempi Real (s) per Ambiente e Dimensione Input — Job 1](img/istogramma_job_1.png)
+
+![Andamento Tempi Real (s) al Crescere del Dataset — Job 1](img/grafico_linee_job_1.png)
+
 ### Osservazioni e Commento Critico
 
 1. **Predominio della Modalità Locale e crescita del throughput:** La modalità *Locale* risulta la più veloce su tutti e tre i dataset con tempi di **8,300 s** (`input_3`), **11,300 s** (`input_6`) e **13,200 s** (`input_10`), per una media di **10,933 s**. Al crescere del dataset da 170,72 MB a 514,16 MB (circa 3,01x in volume), il tempo aumenta solo di **1,59x** (da 8,300 s a 13,200 s), facendo salire il throughput da **20,57 MB/s** a **38,95 MB/s** (media **30,27 MB/s**) grazie all'accesso diretto al filesystem locale e all'ammortamento dei costi fissi di avvio della JVM.
