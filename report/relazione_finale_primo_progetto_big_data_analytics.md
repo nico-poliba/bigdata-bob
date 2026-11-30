@@ -30,13 +30,10 @@
   - [4.2 Pseudocodice (Job 3)](#42-pseudocodice-job-3)
   - [4.3 Risultati Ottenuti (Job 3)](#43-risultati-ottenuti-job-3)
   - [4.4 Analisi delle Performance (Benchmark Job 3)](#44-analisi-delle-performance-benchmark-job-3)
-- [5. Analisi Comparativa delle Performance (27 Benchmark)](#5-analisi-comparativa-delle-performance-27-benchmark)
-  - [5.1 Tabella Riepilogativa dei 27 Benchmark](#51-tabella-riepilogativa-dei-27-benchmark)
-  - [5.2 Discussione Critica Trasversale](#52-discussione-critica-trasversale)
-- [6. Appendice: Codice Sorgente](#6-appendice-codice-sorgente)
-  - [6.1 Sorgenti Job 1](#61-sorgenti-job-1)
-  - [6.2 Sorgenti Job 2](#62-sorgenti-job-2)
-  - [6.3 Sorgenti Job 3](#63-sorgenti-job-3)
+- [5. Appendice: Codice Sorgente](#5-appendice-codice-sorgente)
+  - [5.1 Sorgenti Job 1](#51-sorgenti-job-1)
+  - [5.2 Sorgenti Job 2](#52-sorgenti-job-2)
+  - [5.3 Sorgenti Job 3](#53-sorgenti-job-3)
 
 ---
 
@@ -642,42 +639,11 @@ Sono stati eseguiti **9 test sperimentali** per il Job 3, combinando i 3 dataset
 3. **Impatto dell'overhead di YARN:** La configurazione **Pseudo-Distributed con YARN** risulta la più lenta in assoluto (con un overhead medio di +70,266 s rispetto alla versione senza YARN e tempi fino a 3,81x superiori). Su un singolo nodo, infatti, non si beneficia del parallelismo fisico di un vero cluster, ma si paga interamente l'overhead architetturale di YARN: l'esecuzione dei **nodi di gestione** (`ResourceManager` e `NodeManager`), la negoziazione delle risorse, l'avvio dell'`ApplicationMaster` e la **creazione/distruzione dei container** (con le rispettive JVM `YarnChild`) per ciascun Map e Reduce task.
 4. **Scalabilità rispetto alla dimensione del dataset:** All'interno di ciascuna modalità, il tempo cresce in modo regolare all'aumentare delle regioni elaborate. Si nota inoltre che il rapporto `YARN / No YARN` decresce dal 3,81x del dataset più piccolo al 2,71x dell'intero dataset: ciò conferma che l'overhead di YARN ha una forte componente fissa, che tende ad ammortizzarsi man mano che il volume dei dati da elaborare aumenta.
 
----
-
-## 5. Analisi Comparativa delle Performance (27 Benchmark)
-
-Per offrire una visione d'insieme dell'intera campagna sperimentale, la tabella seguente aggrega tutte le **27 esecuzioni** condotte sui tre job, permettendo un confronto diretto dell'impatto delle modalità di esecuzione e della crescita del volume di input.
-
-### 5.1 Tabella Riepilogativa dei 27 Benchmark
-
-| Job | Dataset | Dim. (MB) | Locale Real (s) | Pseudo No YARN Real (s) | Pseudo Con YARN Real (s) | Overhead YARN vs No YARN (s) | Rapporto YARN / No YARN |
-| :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Job 1** | `input_1` (3 Reg.) | 170,72 | 12,837 | 23,530 | 42,253 | +18,723 | 1,80x |
-| **Job 1** | `input_2` (6 Reg.) | 353,59 | 20,423 | 32,620 | 53,475 | +20,855 | 1,64x |
-| **Job 1** | `input_3` (10 Reg.) | 514,16 | 27,018 | 34,630 | 82,820 | +48,190 | 2,39x |
-| **Job 2** | `input_1` (3 Reg.) | 170,72 | 13,136 | 11,118 | 43,918 | +32,800 | 3,95x |
-| **Job 2** | `input_2` (6 Reg.) | 353,59 | 20,080 | 14,318 | 54,616 | +40,298 | 3,81x |
-| **Job 2** | `input_3` (10 Reg.) | 514,16 | 18,772 | 14,706 | 74,674 | +59,968 | 5,08x |
-| **Job 3** | `input_1` (3 Reg.) | 170,72 | 20,190 | 21,599 | 82,376 | +60,777 | 3,81x |
-| **Job 3** | `input_2` (6 Reg.) | 353,59 | 23,902 | 33,485 | 106,222 | +72,737 | 3,17x |
-| **Job 3** | `input_3` (10 Reg.) | 514,16 | 35,455 | 45,074 | 122,359 | +77,285 | 2,71x |
-
-### 5.2 Discussione Critica Trasversale
-
-1. **Dominanza dell'overhead di YARN su singolo nodo:** In tutti e tre i job — indipendentemente dall'hardware o dalla presenza di virtualizzazione — la modalità *Pseudo-Distributed con YARN* è nettamente la più onerosa in termini temporali (con rapporti `YARN / No YARN` compresi tra 1,64x e 5,08x). Questo dimostra sperimentalmente che YARN è progettato per scalare orizzontalmente su cluster multi-nodo: su una singola macchina, il costo di orchestrazione (*ResourceManager*, *NodeManager*, *ApplicationMaster*, container `YarnChild`) domina il tempo totale di elaborazione su dataset nell'ordine delle centinaia di MB.
-2. **Differenze di costo computazionale tra i tre job:**
-   * **Job 2** risulta il più leggero in assoluto (14,706 s su 514,16 MB in *Pseudo No YARN*): l'automa a stati interrompe la scansione già dopo la colonna 3 (`channel_title`) e il Reducer mantiene solo un `TreeSet` di dimensione N=5.
-   * **Job 1** presenta tempi leggermente superiori in fase di parsing poiché deve scansionare fino alla colonna 9 (`dislikes`), ma beneficia di un filtro molto selettivo nel Mapper (< 2\% dei record emessi verso lo *Shuffle & Sort*).
-   * **Job 3** registra i tempi più elevati (anche in virtù dell'esecuzione all'interno di Oracle VirtualBox), poiché adotta il parsing tramite espressioni regolari (`Pattern.compile`) sull'intera riga CSV e gestisce il caricamento dei file JSON tramite *Distributed Cache* insieme al calcolo aggregato di somme e medie su tutte le categorie.
-3. **Confronto tra *Locale* e *Pseudo No YARN*:** In assenza di YARN, le due modalità restano sullo stesso ordine di grandezza. Nei Job 1 e 3 la modalità *Locale* risulta più rapida grazie all'accesso diretto al filesystem senza layer HDFS, mentre nel Job 2 la leggerezza del parsing e le condizioni di *page cache* / I/O dell'host nativo hanno favorito leggermente *Pseudo No YARN*.
-
----
-
-## 6. Appendice: Codice Sorgente
+## 5 Appendice: Codice Sorgente
 
 Tutti i sorgenti sono inoltre disponibili e versionati nel repository GitHub del gruppo: [https://github.com/nico-poliba/bigdata-bob](https://github.com/nico-poliba/bigdata-bob).
 
-### 6.1 Sorgenti Job 1
+### 5.1 Sorgenti Job 1
 
 #### `Driver_job1.java`
 
@@ -1099,7 +1065,7 @@ public class Reducer_job1 extends MapReduceBase
 }
 ```
 
-### 6.2 Sorgenti Job 2
+### 5.2 Sorgenti Job 2
 
 #### `YT_job2_Driver.java`
 
@@ -1307,7 +1273,7 @@ public class YT_job2_Reducer extends MapReduceBase implements Reducer<Text, IntW
 }
 ```
 
-### 6.3 Sorgenti Job 3
+### 5.3 Sorgenti Job 3
 
 #### `CategoryAvgDriver.java`
 
