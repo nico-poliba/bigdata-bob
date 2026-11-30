@@ -178,9 +178,9 @@ Sono stati eseguiti **9 benchmark sperimentali** per il Job 3, combinando 3 dime
 
 ### Rappresentazione Grafica dei Tempi di Esecuzione
 
-![Confronto Tempi Real (s) per Ambiente e Dimensione Input — Job 3](Gemini_Generated_Image_f7rrymf7rrymf7rr)
+![Confronto Tempi Real (s) per Ambiente e Dimensione Input — Job 3](Gemini_Generated_Image_f7rrymf7rrymf7rr.png)
 
-![Andamento Tempi Real (s) al Crescere del Dataset — Job 3](Gemini_Generated_Image_f7rrymf7rrymf7rr(1))
+![Andamento Tempi Real (s) al Crescere del Dataset — Job 3](Gemini_Generated_Image_f7rrymf7rrymf7rr(1).png)
 
 ### Osservazioni e Commento Critico
 
