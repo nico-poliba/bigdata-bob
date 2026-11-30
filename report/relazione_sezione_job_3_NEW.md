@@ -178,9 +178,9 @@ Sono stati eseguiti **9 benchmark sperimentali** per il Job 3, combinando 3 dime
 
 ### Rappresentazione Grafica dei Tempi di Esecuzione
 
-![Confronto Tempi Real (s) per Ambiente e Dimensione Input — Job 3](Gemini_Generated_Image_f7rrymf7rrymf7rr.png)
+![Confronto Tempi Real (s) per Ambiente e Dimensione Input — Job 3](img/istogramma_job_3_NEW.png)
 
-![Andamento Tempi Real (s) al Crescere del Dataset — Job 3](Gemini_Generated_Image_f7rrymf7rrymf7rr(1).png)
+![Andamento Tempi Real (s) al Crescere del Dataset — Job 3](img/grafico_linee_job_3_NEW.png)
 
 ### Osservazioni e Commento Critico
 
@@ -224,14 +224,11 @@ public class CategoryAvgDriver {
         job.setMapperClass(CategoryAvgMapper.class);
         job.setReducerClass(CategoryAvgReducer.class);
 
-        // 1 Reducer per confrontare tutte le medie globalmente in cleanup()
         job.setNumReduceTasks(1);
 
-        // Tipi intermedi emessi dal Mapper
         job.setMapOutputKeyClass(Text.class);
         job.setMapOutputValueClass(LongWritable.class);
 
-        // Tipi finali emessi dal Reducer
         job.setOutputKeyClass(Text.class);
         job.setOutputValueClass(DoubleWritable.class);
 
@@ -244,11 +241,9 @@ public class CategoryAvgDriver {
                 Path filePath = status.getPath();
                 String name = filePath.getName();
 
-                // Passa al Mapper SOLO i file CSV, evitando di leggere i JSON come input
                 if (name.endsWith(".csv")) {
                     FileInputFormat.addInputPath(job, filePath);
                 } else if (name.endsWith("_category_id.json")) {
-                    // Carica i JSON nella Distributed Cache con symlink #name
                     job.addCacheFile(new URI(filePath.toUri().toString() + "#" + name));
                 }
             }
@@ -295,7 +290,6 @@ public class CategoryAvgMapper extends Mapper<LongWritable, Text, Text, LongWrit
     private final LongWritable outValue = new LongWritable();
     private String regionPrefix = "UNKNOWN";
 
-    // Estrae coppie "id": "..." e "title": "..." da ciascun item JSON
     private static final Pattern JSON_ITEM_PATTERN =
             Pattern.compile("\"id\"\\s*:\\s*\"([^\"]+)\".*?\"title\"\\s*:\\s*\"([^\"]+)\"", Pattern.DOTALL);
 
@@ -304,14 +298,12 @@ public class CategoryAvgMapper extends Mapper<LongWritable, Text, Text, LongWrit
         FileSplit fileSplit = (FileSplit) context.getInputSplit();
         String fileName = fileSplit.getPath().getName();
 
-        // Estrae il prefisso regione (es. US, GB, DE, RU) dal nome del file CSV
         if (fileName.length() >= 2) {
             regionPrefix = fileName.substring(0, 2).toUpperCase();
         }
 
         String expectedJsonName = regionPrefix + "_category_id.json";
 
-        // 1. Prova prima a leggere il symlink locale creato da YARN (#name)
         File localSymlink = new File(expectedJsonName);
         if (localSymlink.exists() && localSymlink.isFile()) {
             try (InputStream is = new FileInputStream(localSymlink)) {
@@ -320,7 +312,6 @@ public class CategoryAvgMapper extends Mapper<LongWritable, Text, Text, LongWrit
             }
         }
 
-        // 2. Fallback compatibile con LocalJobRunner / HDFS tramite API non deprecata getCacheFiles()
         URI[] cacheFiles = context.getCacheFiles();
         if (cacheFiles != null) {
             for (URI cacheUri : cacheFiles) {
@@ -357,15 +348,10 @@ public class CategoryAvgMapper extends Mapper<LongWritable, Text, Text, LongWrit
     public void map(LongWritable key, Text value, Context context) throws IOException, InterruptedException {
         String line = value.toString();
 
-        // Salta righe vuote e riga di intestazione
         if (line.isEmpty() || line.startsWith("video_id,")) {
             return;
         }
 
-        // Automa a stati per estrarre selettivamente:
-        // colIndex 1 -> trending_date (per filtrare righe spezzate)
-        // colIndex 4 -> category_id
-        // colIndex 7 -> views
         boolean inQuotes = false;
         int colIndex = 0;
         StringBuilder trendingDateSb = new StringBuilder();
@@ -376,7 +362,7 @@ public class CategoryAvgMapper extends Mapper<LongWritable, Text, Text, LongWrit
             char c = line.charAt(i);
 
             if (c == '"') {
-                // Gestione virgolette escaped ("") interne ai campi
+
                 if (inQuotes && i + 1 < line.length() && line.charAt(i + 1) == '"') {
                     i++;
                 } else {
@@ -385,7 +371,7 @@ public class CategoryAvgMapper extends Mapper<LongWritable, Text, Text, LongWrit
             } else if (c == ',' && !inQuotes) {
                 colIndex++;
                 if (colIndex > 7) {
-                    break; // Abbiamo già tutti i campi necessari
+                    break;
                 }
             } else if (colIndex == 1) {
                 trendingDateSb.append(c);
@@ -396,7 +382,6 @@ public class CategoryAvgMapper extends Mapper<LongWritable, Text, Text, LongWrit
             }
         }
 
-        // Filtro anti-righe spezzate (es. descrizioni su più righe)
         String dateStr = trendingDateSb.toString().trim();
         if (!dateStr.matches("\\d{2}\\.\\d{2}\\.\\d{2}")) {
             return;
@@ -414,14 +399,12 @@ public class CategoryAvgMapper extends Mapper<LongWritable, Text, Text, LongWrit
                 return;
             }
 
-            // Risolve il titolo categoria dal JSON della regione e aggrega globalmente per titolo
             String categoryTitle = categoryMap.getOrDefault(categoryId, "CategoryID_" + categoryId);
             outKey.set(categoryTitle);
             outValue.set(views);
 
             context.write(outKey, outValue);
         } catch (NumberFormatException e) {
-            // Ignora righe con views non numeriche
         }
     }
 }
