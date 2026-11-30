@@ -25,4 +25,4 @@ replay_pid*
 
 # dataset folder
 
-dataset/*
+project_bob/dataset/*
