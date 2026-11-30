@@ -2,7 +2,7 @@
 
 ## Ambiente di esecuzione - Hardware e Software
 
-**CPU**: Intel Core i5-7200u (2 CORE)
+**CPU**: Intel Core i5-7200u (2 CORE | 4 THREAD)
 
 **RAM**: 8GB DDR3
 
@@ -164,12 +164,11 @@ Sono stati eseguiti **9 benchmark sperimentali** sul codice ottimizzato (con `Nu
 
 ### Osservazioni e Commento Critico
 
-1. **Impatto delle ottimizzazioni (`NullWritable` + `Combiner`) e predominio della Modalità Locale:** Rispetto alla prima implementazione, l'eliminazione dei payload testuali intermedi e l'aggiunta del `Combiner` hanno dimezzato i tempi di esecuzione. La modalità *Locale* risulta la più rapida su tutti e tre i dataset (8,300 s, 11,300 s e 13,200 s, con una media di 10,933 s), raggiungendo un throughput di picco pari a 38,95 MB/s su `input_10` grazie all'accesso diretto al filesystem locale e all'esecuzione multi-thread del `LocalJobRunner`.
+1. **Predominio della Modalità Locale e crescita del throughput:** La modalità *Locale* risulta la più veloce su tutti e tre i dataset con tempi di **8,300 s** (`input_3`), **11,300 s** (`input_6`) e **13,200 s** (`input_10`), per una media di **10,933 s**. Al crescere del dataset da 170,72 MB a 514,16 MB (circa 3,01x in volume), il tempo aumenta solo di **1,59x** (da 8,300 s a 13,200 s), facendo salire il throughput da **20,57 MB/s** a **38,95 MB/s** (media **30,27 MB/s**) grazie all'accesso diretto al filesystem locale e all'ammortamento dei costi fissi di avvio della JVM.
 
-2. **Efficienza e scalabilità della modalità Pseudo-Distributed senza YARN (`Pseudo_NoYARN`):** L'esecuzione su HDFS senza YARN si mantiene molto vicina alle prestazioni locali (9,200 s, 13,400 s e 16,500 s, media 13,033 s), con un divario contenuto tra +0,900 s e +3,300 s dovuto allo strato RPC/I/O di HDFS. Il throughput cresce in modo quasi lineare passando da 18,56 MB/s (`input_3`) a 31,16 MB/s (`input_10`), confermando l'efficacia della pre-aggregazione del Combiner sui blocchi distribuiti.
+2. **Allineamento di `Pseudo_NoYARN` e scalabilità sui blocchi HDFS:** L'esecuzione su HDFS senza YARN registra **9,200 s** (`input_3`), **13,400 s** (`input_6`) e **16,500 s** (`input_10`), con una media di **13,033 s**. Il sovraccarico rispetto alla modalità *Locale* resta contenuto tra **+0,900 s** (`input_3`) e **+3,300 s** (`input_10`), mentre il throughput cresce da **18,56 MB/s** a **31,16 MB/s** (media **25,37 MB/s**), dimostrando che il combinato disposto di `NullWritable` e `Combiner` riduce sensibilmente il peso dell'I/O e della deduplicazione intermedia su HDFS.
 
-3. **Confronto diretto YARN vs No YARN (`Pseudo_ConYARN` vs `Pseudo_NoYARN`):** L'attivazione di YARN su singolo nodo comporta un tempo medio di 46,333 s contro i 13,033 s della modalità senza YARN, introducendo un overhead medio di +33,300 s e un fattore di rallentamento medio pari a 3,57x (compreso tra 3,21x su `input_6` e 3,80x su `input_3`). Tale latenza fissa è imputabile alla negoziazione e al ciclo di vita dei container JVM gestiti da *ResourceManager*, *NodeManager* e *ApplicationMaster*, che su un'unica macchina e dataset nell'ordine delle centinaia di MB incidono più del tempo effettivo di elaborazione MapReduce.
-
+3. **Peso di YARN su singola macchina (`Pseudo_ConYARN` vs `Pseudo_NoYARN`):** L'esecuzione con YARN richiede **35,000 s** (`input_3`), **43,000 s** (`input_6`) e **61,000 s** (`input_10`), con una media di **46,333 s** e un throughput medio di **7,18 MB/s** (da 4,88 MB/s a 8,43 MB/s). Rispetto a `Pseudo_NoYARN`, YARN introduce un overhead di **+25,800 s** su `input_3` (rapporto **3,80x**), **+29,600 s** su `input_6` (rapporto **3,21x**) e **+44,500 s** su `input_10` (rapporto **3,70x**), con una media di **+33,300 s** e **3,57x**: su un singolo nodo e su dataset fino a 514,16 MB, la gestione dei container tramite *ResourceManager*, *NodeManager* e *ApplicationMaster* incide molto più del tempo effettivo di elaborazione dei dati.
 ## 5. Codice Sorgente (Appendice Job 1)
 
 ### `Driver_job1.java`
