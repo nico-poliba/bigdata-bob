@@ -8,7 +8,6 @@ import java.util.Locale;
 import org.apache.hadoop.fs.ContentSummary;
 import org.apache.hadoop.fs.FileSystem;
 import org.apache.hadoop.fs.Path;
-import org.apache.hadoop.io.NullWritable;
 import org.apache.hadoop.io.Text;
 import org.apache.hadoop.mapred.Counters;
 import org.apache.hadoop.mapred.FileInputFormat;
@@ -30,11 +29,8 @@ public class Driver_job1 {
 
     public static void main(String[] args) throws Exception {
         if (args.length < 2) {
-            System.err.println("Usage: Driver_job1 <input path> <output path> [label] [region: ALL|3|6|10|US,GB,DE,...]");
+            System.err.println("Usage: Driver_job1 <input path> <output path> [label] [region: ALL|US|GB|DE]");
             System.exit(1);
-        }
-        if (args.length > 0 && (args[0].equals("com.bigdata.Driver_job1") || args[0].equals("Driver_job1"))) {
-                    args = java.util.Arrays.copyOfRange(args, 1, args.length);
         }
 
         String inputPathStr = args[0];
@@ -44,16 +40,15 @@ public class Driver_job1 {
 
         JobConf conf = new JobConf(Driver_job1.class);
         conf.setJobName("dislikes-gt-likes-" + runLabel + "-" + targetRegion);
-        conf.set("yt.target.region", targetRegion);
+        conf.set("video.target.region", targetRegion);
 
         conf.setMapperClass(Mapper_job1.class);
-        conf.setCombinerClass(Reducer_job1.class);
         conf.setReducerClass(Reducer_job1.class);
 
         conf.setMapOutputKeyClass(Text.class);
-        conf.setMapOutputValueClass(NullWritable.class);
+        conf.setMapOutputValueClass(Text.class);
         conf.setOutputKeyClass(Text.class);
-        conf.setOutputValueClass(NullWritable.class);
+        conf.setOutputValueClass(Text.class);
 
         conf.setInputFormat(TextInputFormat.class);
         conf.setOutputFormat(TextOutputFormat.class);
@@ -76,46 +71,7 @@ public class Driver_job1 {
         String defaultFs = conf.get("fs.defaultFS", "file:///");
         String envMode = resolveEnvironmentMode(framework, defaultFs);
 
-        long startTime = System.nanoTime();
-        RunningJob job = JobClient.runJob(conf);
-        long endTime = System.nanoTime();
-
-        if (!job.isSuccessful()) {
-            System.err.println("Job failed!");
-            System.exit(1);
-        }
-
-        double elapsedSec = (endTime - startTime) / 1_000_000_000.0;
-        Counters counters = job.getCounters();
-
-        long recordsRead = getCounterByName(counters, "RECORDS_READ");
-        long validRecords = getCounterByName(counters, "VALID_RECORDS");
-        long discardedRecords = getCounterByName(counters, "DISCARDED_RECORDS");
-        long uniqueTitles = getCounterByName(counters, "REDUCE_UNIQUE_TITLES_EMITTED");
-
-        appendBenchmarkRow(
-                runLabel,
-                targetRegion,
-                envMode,
-                fileCount,
-                inputSizeMb,
-                recordsRead,
-                validRecords,
-                discardedRecords,
-                uniqueTitles,
-                elapsedSec
-        );
-
-        System.out.printf(
-                Locale.US,
-                "Benchmark salvato in %s | Env=%s | Label=%s | Region=%s | UniqueTitles=%d | Time=%.3fs%n",
-                EXCEL_FILE_PATH,
-                envMode,
-                runLabel,
-                targetRegion,
-                uniqueTitles,
-                elapsedSec
-        );
+       
     }
 
     private static String resolveEnvironmentMode(String framework, String defaultFs) {
@@ -130,23 +86,15 @@ public class Driver_job1 {
         return "Locale";
     }
 
-    private static long getCounterByName(Counters counters, String counterName) {
-        if (counters == null || counterName == null) {
+    private static long getCounterSafe(Counters counters, Enum<?> counterEnum) {
+        if (counters == null) {
             return 0L;
         }
         try {
-            for (String groupName : counters.getGroupNames()) {
-                Counters.Group group = counters.getGroup(groupName);
-                for (Counters.Counter counter : group) {
-                    if (counterName.equalsIgnoreCase(counter.getName())) {
-                        return counter.getValue();
-                    }
-                }
-            }
+            return counters.getCounter(counterEnum);
         } catch (Exception e) {
             return 0L;
         }
-        return 0L;
     }
 
     private static void appendBenchmarkRow(
@@ -159,6 +107,9 @@ public class Driver_job1 {
             long validRecords,
             long discardedRecords,
             long uniqueTitles,
+            long countUs,
+            long countGb,
+            long countDe,
             double elapsedSec) throws Exception {
 
         File file = new File(EXCEL_FILE_PATH);
@@ -198,9 +149,12 @@ public class Driver_job1 {
         row.createCell(6).setCellValue(validRecords);
         row.createCell(7).setCellValue(discardedRecords);
         row.createCell(8).setCellValue(uniqueTitles);
-        row.createCell(9).setCellValue(round3(elapsedSec));
-        row.createCell(10).setCellFormula(
-                String.format(Locale.US, "IF(J%d>0, E%d/J%d, 0)", excelRowNumber, excelRowNumber, excelRowNumber)
+        row.createCell(9).setCellValue(countUs);
+        row.createCell(10).setCellValue(countGb);
+        row.createCell(11).setCellValue(countDe);
+        row.createCell(12).setCellValue(round3(elapsedSec));
+        row.createCell(13).setCellFormula(
+                String.format(Locale.US, "IF(M%d>0, E%d/M%d, 0)", excelRowNumber, excelRowNumber, excelRowNumber)
         );
 
         try (FileOutputStream fos = new FileOutputStream(file)) {
@@ -220,6 +174,9 @@ public class Driver_job1 {
             "Valid_Dislikes_GT_Likes",
             "Discarded_Likes_GE_Dislikes",
             "Unique_Titles_Output",
+            "Records_US",
+            "Records_GB",
+            "Records_DE",
             "Elapsed_Real_s",
             "Throughput_MB_s"
         };

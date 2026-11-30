@@ -65,30 +65,21 @@
                   <shadedPattern>shaded.org.apache.logging.log4j</shadedPattern>
                 </relocation>
               </relocations>
+              <transformers>
+                <transformer>
+                  <mainClass>com.bigdata.Driver_job1</mainClass>
+                </transformer>
+              </transformers>
               <filters>
                 <filter>
                   <artifact>*:*</artifact>
                   <excludes>
-                    <exclude>META-INF/MANIFEST.MF</exclude>
-                    <exclude>module-info.class</exclude>
-                    <exclude>META-INF/versions/*/module-info.class</exclude>
                     <exclude>META-INF/*.SF</exclude>
                     <exclude>META-INF/*.DSA</exclude>
                     <exclude>META-INF/*.RSA</exclude>
                   </excludes>
                 </filter>
               </filters>
-              <transformers>
-                <transformer />
-                <transformer />
-                <transformer />
-                <transformer>
-                  <resource>META-INF/DEPENDENCIES</resource>
-                </transformer>
-                <transformer>
-                  <mainClass>com.bigdata.Driver_job1</mainClass>
-                </transformer>
-              </transformers>
             </configuration>
           </execution>
         </executions>
@@ -166,10 +157,9 @@
   </dependencyManagement>
   <properties>
     <maven.compiler.release>17</maven.compiler.release>
-    <hadoop.version>3.5.0</hadoop.version>
     <poi.version>5.2.5</poi.version>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    <log4j.version>2.23.1</log4j.version>
     <junit.version>5.11.0</junit.version>
+    <hadoop.version>3.5.0</hadoop.version>
   </properties>
 </project>

@@ -15,7 +15,6 @@
     <maven.compiler.release>17</maven.compiler.release>
     <hadoop.version>3.5.0</hadoop.version>
     <poi.version>5.2.5</poi.version>
-    <log4j.version>2.23.1</log4j.version>
     <junit.version>5.11.0</junit.version>
   </properties>
 
@@ -94,16 +93,16 @@
       </exclusions>
     </dependency>
 
-    <!-- Log4j2 per Apache POI (rilocato in shaded.org.apache.logging.log4j) -->
-    <dependency>
-      <groupId>org.apache.logging.log4j</groupId>
-      <artifactId>log4j-core</artifactId>
-      <version>${log4j.version}</version>
-    </dependency>
+    <!-- Necessario a POI a runtime (LogManager) senza trascinare log4j-core -->
+	<dependency>
+	  <groupId>org.apache.logging.log4j</groupId>
+	  <artifactId>log4j-core</artifactId>
+	  <version>2.23.1</version>
+	</dependency>
     <dependency>
       <groupId>org.apache.logging.log4j</groupId>
       <artifactId>log4j-api</artifactId>
-      <version>${log4j.version}</version>
+      <version>2.23.1</version>
     </dependency>
   </dependencies>
 
@@ -168,30 +167,21 @@
                   <shadedPattern>shaded.org.apache.logging.log4j</shadedPattern>
                 </relocation>
               </relocations>
-             <filters>
+              <transformers>
+                <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+                  <mainClass>com.bigdata.Driver_job1</mainClass>
+                </transformer>
+              </transformers>
+              <filters>
                 <filter>
                   <artifact>*:*</artifact>
                   <excludes>
-                    <exclude>META-INF/MANIFEST.MF</exclude>
-                    <exclude>module-info.class</exclude>
-                    <exclude>META-INF/versions/*/module-info.class</exclude>
                     <exclude>META-INF/*.SF</exclude>
                     <exclude>META-INF/*.DSA</exclude>
                     <exclude>META-INF/*.RSA</exclude>
                   </excludes>
                 </filter>
               </filters>
-              <transformers>
-                <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
-                <transformer implementation="org.apache.maven.plugins.shade.resource.ApacheLicenseResourceTransformer"/>
-                <transformer implementation="org.apache.maven.plugins.shade.resource.ApacheNoticeResourceTransformer"/>
-                <transformer implementation="org.apache.maven.plugins.shade.resource.DontIncludeResourceTransformer">
-                  <resource>META-INF/DEPENDENCIES</resource>
-                </transformer>
-                <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
-                  <mainClass>com.bigdata.Driver_job1</mainClass>
-                </transformer>
-              </transformers>
             </configuration>
           </execution>
         </executions>

@@ -1,219 +1,152 @@
 package com.bigdata;
 
 import java.io.IOException;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Locale;
-import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-
 import org.apache.hadoop.io.LongWritable;
-import org.apache.hadoop.io.NullWritable;
 import org.apache.hadoop.io.Text;
+import org.apache.hadoop.mapred.FileSplit;
 import org.apache.hadoop.mapred.JobConf;
 import org.apache.hadoop.mapred.MapReduceBase;
 import org.apache.hadoop.mapred.Mapper;
 import org.apache.hadoop.mapred.OutputCollector;
 import org.apache.hadoop.mapred.Reporter;
 
-public class Mapper_job1 extends MapReduceBase
-        implements Mapper<LongWritable, Text, Text, NullWritable> {
+public class Mapper_job1 extends MapReduceBase implements Mapper<LongWritable, Text, Text, Text> {
 
-    public enum StatsCounter {
-        RECORDS_READ,
-        VALID_RECORDS,
-        DISCARDED_RECORDS,
-        RECORDS_US,
-        RECORDS_GB,
-        RECORDS_DE,
-        RECORDS_CA,
-        RECORDS_FR,
-        RECORDS_RU,
-        RECORDS_MX,
-        RECORDS_KR,
-        RECORDS_JP,
-        RECORDS_IN,
-        RECORDS_UNKNOWN
+    public enum BenchmarkCounters {
+        MAP_RECORDS_READ,
+        MAP_VALID_DISLIKES_GT_LIKES,
+        MAP_DISCARDED_LIKES_GE_DISLIKES,
+        MAP_REGION_US,
+        MAP_REGION_GB,
+        MAP_REGION_DE
     }
 
-    private static final Set<String> ALL_REGIONS = Collections.unmodifiableSet(
-            new HashSet<>(Arrays.asList("US", "GB", "DE", "CA", "FR", "RU", "MX", "KR", "JP", "IN"))
-    );
-
-    // Es. USvideos.csv, GB_trending_...csv, DE-videos.csv
-    private static final Pattern REGION_FILE_PATTERN = Pattern.compile(
-            "(?:^|[^A-Z])(US|GB|DE|CA|FR|RU|MX|KR|JP|IN)(?:VIDEOS|[_-]|\\.CSV|$)"
-    );
-
-    private Set<String> allowedRegions;
-    private String region = "UNKNOWN";
+    private String targetRegion = "ALL";
     private final Text outKey = new Text();
+    private final Text outValue = new Text();
 
     @Override
     public void configure(JobConf job) {
-        String rawFilter = job.get("yt.target.region", "ALL").trim().toUpperCase(Locale.ROOT);
-        this.allowedRegions = parseRegionFilter(rawFilter);
-
-        String inputFile = job.get("map.input.file", "");
-        this.region = detectRegionFromPath(inputFile);
-    }
-
-    private Set<String> parseRegionFilter(String filter) {
-        if (filter.isEmpty() || "ALL".equals(filter) || "10".equals(filter)) {
-            return ALL_REGIONS;
+        String configured = job.get("yt.target.region", "ALL").trim().toUpperCase();
+        if (!configured.isEmpty()) {
+            this.targetRegion = configured;
         }
-        if ("3".equals(filter)) {
-            return new HashSet<>(Arrays.asList("US", "GB", "DE"));
-        }
-        if ("6".equals(filter)) {
-            return new HashSet<>(Arrays.asList("US", "GB", "DE", "CA", "FR", "RU"));
-        }
-        Set<String> selected = new HashSet<>();
-        for (String token : filter.split("[,;\\s]+")) {
-            String reg = token.trim().toUpperCase(Locale.ROOT);
-            if (ALL_REGIONS.contains(reg)) {
-                selected.add(reg);
-            }
-        }
-        return selected.isEmpty() ? ALL_REGIONS : selected;
     }
 
     @Override
     public void map(LongWritable key, Text value,
-                    OutputCollector<Text, NullWritable> output,
+                    OutputCollector<Text, Text> output,
                     Reporter reporter) throws IOException {
 
-        reporter.incrCounter(StatsCounter.RECORDS_READ, 1);
-
         String line = value.toString();
+
+        
         if (line.isEmpty() || line.startsWith("video_id,")) {
-            reporter.incrCounter(StatsCounter.DISCARDED_RECORDS, 1);
             return;
         }
 
-        List<String> cols = parseCsvLine(line);
-        if (cols.size() < 10) {
-            reporter.incrCounter(StatsCounter.DISCARDED_RECORDS, 1);
+        String region = detectRegion(reporter);
+        if (!"ALL".equals(targetRegion) && !targetRegion.equals(region)) {
             return;
         }
 
-        String title = normalizeTitle(cols.get(2));
+        //    Automa per estrarre:
+        //    colIndex 1 -> trending_date
+        //    colIndex 2 -> title
+        //    colIndex 8 -> likes
+        //    colIndex 9 -> dislikes
+        boolean inQuotes = false;
+        int colIndex = 0;
+        StringBuilder trendingDate = new StringBuilder();
+        StringBuilder titleSb = new StringBuilder();
+        StringBuilder likesSb = new StringBuilder();
+        StringBuilder dislikesSb = new StringBuilder();
+
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+
+            if (c == '"') {
+                if (inQuotes && i + 1 < line.length() && line.charAt(i + 1) == '"') {
+                    if (colIndex == 2) {
+                        titleSb.append('"');
+                    }
+                    i++;
+                } else {
+                    inQuotes = !inQuotes;
+                }
+            } else if (c == ',' && !inQuotes) {
+                colIndex++;
+                if (colIndex > 9) {
+                    break; 
+                }
+            } else if (colIndex == 1) {
+                trendingDate.append(c);
+            } else if (colIndex == 2) {
+                titleSb.append(c);
+            } else if (colIndex == 8) {
+                likesSb.append(c);
+            } else if (colIndex == 9) {
+                dislikesSb.append(c);
+            }
+        }
+
+        
+        String dateStr = trendingDate.toString().trim();
+        if (!dateStr.matches("\\d{2}\\.\\d{2}\\.\\d{2}")) {
+            return;
+        }
+
+        if (reporter != null) {
+            reporter.incrCounter(BenchmarkCounters.MAP_RECORDS_READ, 1L);
+            if ("US".equals(region)) {
+                reporter.incrCounter(BenchmarkCounters.MAP_REGION_US, 1L);
+            } else if ("GB".equals(region)) {
+                reporter.incrCounter(BenchmarkCounters.MAP_REGION_GB, 1L);
+            } else if ("DE".equals(region)) {
+                reporter.incrCounter(BenchmarkCounters.MAP_REGION_DE, 1L);
+            }
+        }
+
+        String title = titleSb.toString().trim().replace("\t", " ");
         if (title.isEmpty()) {
-            reporter.incrCounter(StatsCounter.DISCARDED_RECORDS, 1);
             return;
         }
 
         long likes;
         long dislikes;
         try {
-            likes = Long.parseLong(cols.get(8).trim());
-            dislikes = Long.parseLong(cols.get(9).trim());
+            likes = Long.parseLong(likesSb.toString().trim());
+            dislikes = Long.parseLong(dislikesSb.toString().trim());
         } catch (NumberFormatException e) {
-            reporter.incrCounter(StatsCounter.DISCARDED_RECORDS, 1);
             return;
         }
 
-        if (dislikes <= likes) {
-            reporter.incrCounter(StatsCounter.DISCARDED_RECORDS, 1);
-            return;
-        }
-
-        incrementRegionCounter(region, reporter);
-
-        if (!allowedRegions.contains(region)) {
-            reporter.incrCounter(StatsCounter.DISCARDED_RECORDS, 1);
-            return;
-        }
-
-        reporter.incrCounter(StatsCounter.VALID_RECORDS, 1);
-        outKey.set(title);
-        output.collect(outKey, NullWritable.get());
-    }
-
-    private static List<String> parseCsvLine(String line) {
-        List<String> fields = new ArrayList<>(16);
-        StringBuilder current = new StringBuilder();
-        boolean inQuotes = false;
-
-        for (int i = 0; i < line.length(); i++) {
-            char c = line.charAt(i);
-            if (inQuotes) {
-                if (c == '"') {
-                    if (i + 1 < line.length() && line.charAt(i + 1) == '"') {
-                        current.append('"');
-                        i++;
-                    } else {
-                        inQuotes = false;
-                    }
-                } else {
-                    current.append(c);
-                }
-            } else {
-                if (c == '"') {
-                    inQuotes = true;
-                } else if (c == ',') {
-                    fields.add(current.toString());
-                    current.setLength(0);
-                } else {
-                    current.append(c);
-                }
+        
+        if (dislikes > likes) {
+            if (reporter != null) {
+                reporter.incrCounter(BenchmarkCounters.MAP_VALID_DISLIKES_GT_LIKES, 1L);
             }
+            outKey.set(title);
+            outValue.set(region + "\t" + likes + "\t" + dislikes);
+            output.collect(outKey, outValue);
+        } else if (reporter != null) {
+            reporter.incrCounter(BenchmarkCounters.MAP_DISCARDED_LIKES_GE_DISLIKES, 1L);
         }
-        fields.add(current.toString());
-        return fields;
     }
 
-    private static String normalizeTitle(String rawTitle) {
-        if (rawTitle == null) {
-            return "";
-        }
-        String cleaned = rawTitle.replace("\"", "").replaceAll("\\s+", " ").trim();
-        if (cleaned.isEmpty()) {
-            return "";
-        }
-        boolean hasLetterOrDigit = false;
-        for (int i = 0; i < cleaned.length(); i++) {
-            if (Character.isLetterOrDigit(cleaned.charAt(i))) {
-                hasLetterOrDigit = true;
-                break;
+    private String detectRegion(Reporter reporter) {
+        if (reporter != null && reporter.getInputSplit() instanceof FileSplit) {
+            String fileName = ((FileSplit) reporter.getInputSplit()).getPath().getName().toUpperCase();
+            if (fileName.contains("US")) {
+                return "US";
             }
-        }
-        return hasLetterOrDigit ? cleaned : "";
-    }
-
-    private static String detectRegionFromPath(String path) {
-        if (path == null || path.isEmpty()) {
-            return "UNKNOWN";
-        }
-        int lastSlash = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
-        String fileName = (lastSlash >= 0) ? path.substring(lastSlash + 1) : path;
-        Matcher matcher = REGION_FILE_PATTERN.matcher(fileName.toUpperCase(Locale.ROOT));
-        if (matcher.find()) {
-            String candidate = matcher.group(1);
-            if (ALL_REGIONS.contains(candidate)) {
-                return candidate;
+            if (fileName.contains("GB")) {
+                return "GB";
+            }
+            if (fileName.contains("DE")) {
+                return "DE";
             }
         }
         return "UNKNOWN";
-    }
-
-    private static void incrementRegionCounter(String reg, Reporter reporter) {
-        switch (reg) {
-            case "US": reporter.incrCounter(StatsCounter.RECORDS_US, 1); break;
-            case "GB": reporter.incrCounter(StatsCounter.RECORDS_GB, 1); break;
-            case "DE": reporter.incrCounter(StatsCounter.RECORDS_DE, 1); break;
-            case "CA": reporter.incrCounter(StatsCounter.RECORDS_CA, 1); break;
-            case "FR": reporter.incrCounter(StatsCounter.RECORDS_FR, 1); break;
-            case "RU": reporter.incrCounter(StatsCounter.RECORDS_RU, 1); break;
-            case "MX": reporter.incrCounter(StatsCounter.RECORDS_MX, 1); break;
-            case "KR": reporter.incrCounter(StatsCounter.RECORDS_KR, 1); break;
-            case "JP": reporter.incrCounter(StatsCounter.RECORDS_JP, 1); break;
-            case "IN": reporter.incrCounter(StatsCounter.RECORDS_IN, 1); break;
-            default:   reporter.incrCounter(StatsCounter.RECORDS_UNKNOWN, 1); break;
-        }
     }
 }
