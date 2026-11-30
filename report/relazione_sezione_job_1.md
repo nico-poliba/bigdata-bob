@@ -125,7 +125,6 @@ Come richiesto dalle specifiche del progetto per il Job 1, si riporta un estratt
 #MeToo Backlash | November 22, 2017 Act 1 | Full Frontal on TBS
 $1,000,000,000 Yacht vs $1,000 Yacht!
 100% Proof That The Earth Is Flat!
-2018 YouTube Rewind: Everyone Controls Rewind | #YouTubeRewind
 Apple iPhone X Review: The Best Yet?
 Battlefield V Official Reveal Trailer
 Call of Duty: Infinite Warfare Reveal Trailer
