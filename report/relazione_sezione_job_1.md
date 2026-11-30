@@ -119,7 +119,7 @@ I contatori estratti al termine dell'esecuzione dei job (`Counters`) mostrano la
 
 ### Estratto dell'Output Grezzo (`part-00000` - Risultati Parziali)
 
-Come richiesto dalle specifiche del progetto per il Job 1, si riporta un estratto rappresentativo dei titoli univoci restituiti in output (ordinati lessicograficamente dal framework Hadoop):
+Come richiesto dalle specifiche del progetto per il Job 1, si riporta un estratto rappresentativo dei titoli univoci restituiti in output (ordinati alfabeticamente dal framework Hadoop):
 
 ```
 #MeToo Backlash | November 22, 2017 Act 1 | Full Frontal on TBS
