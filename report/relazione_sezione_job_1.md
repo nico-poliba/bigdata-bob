@@ -153,8 +153,8 @@ Sono stati eseguiti **9 benchmark sperimentali** per il Job 1, combinando le 3 d
 
 ### Rappresentazione Grafica dei Tempi di Esecuzione
 
-![Rappresentazione tempi di esecuzione]( https://github.com/nico-poliba/bigdata-bob/blob/main/report/img/grafico%20job_1_1.jpeg "tempi_exe_isto")
-![Rappresentazione tempi di esecuzione]( https://github.com/nico-poliba/bigdata-bob/blob/main/report/img/grafico%20job_1.jpeg "tempi_exe_linee")
+![Rappresentazione tempi di esecuzione](img/istogramma_job_1.png  "tempi_exe_isto")
+![Rappresentazione tempi di esecuzione](img/grafico_linee_job_1.png "tempi_exe_linee")
 
 
 ### Osservazioni e Commento Critico
@@ -179,6 +179,7 @@ import java.util.Locale;
 import org.apache.hadoop.fs.ContentSummary;
 import org.apache.hadoop.fs.FileSystem;
 import org.apache.hadoop.fs.Path;
+import org.apache.hadoop.io.NullWritable;
 import org.apache.hadoop.io.Text;
 import org.apache.hadoop.mapred.Counters;
 import org.apache.hadoop.mapred.FileInputFormat;
@@ -200,8 +201,11 @@ public class Driver_job1 {
 
     public static void main(String[] args) throws Exception {
         if (args.length < 2) {
-            System.err.println("Usage: Driver_job1 <input path> <output path> [label] [region: ALL|US|GB|DE]");
+            System.err.println("Usage: Driver_job1 <input path> <output path> [label] [region: ALL|3|6|10|US,GB,DE,...]");
             System.exit(1);
+        }
+        if (args.length > 0 && (args[0].equals("com.bigdata.Driver_job1") || args[0].equals("Driver_job1"))) {
+                    args = java.util.Arrays.copyOfRange(args, 1, args.length);
         }
 
         String inputPathStr = args[0];
@@ -211,15 +215,16 @@ public class Driver_job1 {
 
         JobConf conf = new JobConf(Driver_job1.class);
         conf.setJobName("dislikes-gt-likes-" + runLabel + "-" + targetRegion);
-        conf.set("video.target.region", targetRegion);
+        conf.set("yt.target.region", targetRegion);
 
         conf.setMapperClass(Mapper_job1.class);
+        conf.setCombinerClass(Reducer_job1.class);
         conf.setReducerClass(Reducer_job1.class);
 
         conf.setMapOutputKeyClass(Text.class);
-        conf.setMapOutputValueClass(Text.class);
+        conf.setMapOutputValueClass(NullWritable.class);
         conf.setOutputKeyClass(Text.class);
-        conf.setOutputValueClass(Text.class);
+        conf.setOutputValueClass(NullWritable.class);
 
         conf.setInputFormat(TextInputFormat.class);
         conf.setOutputFormat(TextOutputFormat.class);
@@ -241,6 +246,47 @@ public class Driver_job1 {
         String framework = conf.get("mapreduce.framework.name", "local");
         String defaultFs = conf.get("fs.defaultFS", "file:///");
         String envMode = resolveEnvironmentMode(framework, defaultFs);
+
+        long startTime = System.nanoTime();
+        RunningJob job = JobClient.runJob(conf);
+        long endTime = System.nanoTime();
+
+        if (!job.isSuccessful()) {
+            System.err.println("Job failed!");
+            System.exit(1);
+        }
+
+        double elapsedSec = (endTime - startTime) / 1_000_000_000.0;
+        Counters counters = job.getCounters();
+
+        long recordsRead = getCounterByName(counters, "RECORDS_READ");
+        long validRecords = getCounterByName(counters, "VALID_RECORDS");
+        long discardedRecords = getCounterByName(counters, "DISCARDED_RECORDS");
+        long uniqueTitles = getCounterByName(counters, "REDUCE_UNIQUE_TITLES_EMITTED");
+
+        appendBenchmarkRow(
+                runLabel,
+                targetRegion,
+                envMode,
+                fileCount,
+                inputSizeMb,
+                recordsRead,
+                validRecords,
+                discardedRecords,
+                uniqueTitles,
+                elapsedSec
+        );
+
+        System.out.printf(
+                Locale.US,
+                "Benchmark salvato in %s | Env=%s | Label=%s | Region=%s | UniqueTitles=%d | Time=%.3fs%n",
+                EXCEL_FILE_PATH,
+                envMode,
+                runLabel,
+                targetRegion,
+                uniqueTitles,
+                elapsedSec
+        );
     }
 
     private static String resolveEnvironmentMode(String framework, String defaultFs) {
@@ -255,15 +301,23 @@ public class Driver_job1 {
         return "Locale";
     }
 
-    private static long getCounterSafe(Counters counters, Enum<?> counterEnum) {
-        if (counters == null) {
+    private static long getCounterByName(Counters counters, String counterName) {
+        if (counters == null || counterName == null) {
             return 0L;
         }
         try {
-            return counters.getCounter(counterEnum);
+            for (String groupName : counters.getGroupNames()) {
+                Counters.Group group = counters.getGroup(groupName);
+                for (Counters.Counter counter : group) {
+                    if (counterName.equalsIgnoreCase(counter.getName())) {
+                        return counter.getValue();
+                    }
+                }
+            }
         } catch (Exception e) {
             return 0L;
         }
+        return 0L;
     }
 
     private static void appendBenchmarkRow(
@@ -276,9 +330,6 @@ public class Driver_job1 {
             long validRecords,
             long discardedRecords,
             long uniqueTitles,
-            long countUs,
-            long countGb,
-            long countDe,
             double elapsedSec) throws Exception {
 
         File file = new File(EXCEL_FILE_PATH);
@@ -318,12 +369,9 @@ public class Driver_job1 {
         row.createCell(6).setCellValue(validRecords);
         row.createCell(7).setCellValue(discardedRecords);
         row.createCell(8).setCellValue(uniqueTitles);
-        row.createCell(9).setCellValue(countUs);
-        row.createCell(10).setCellValue(countGb);
-        row.createCell(11).setCellValue(countDe);
-        row.createCell(12).setCellValue(round3(elapsedSec));
-        row.createCell(13).setCellFormula(
-                String.format(Locale.US, "IF(M%d>0, E%d/M%d, 0)", excelRowNumber, excelRowNumber, excelRowNumber)
+        row.createCell(9).setCellValue(round3(elapsedSec));
+        row.createCell(10).setCellFormula(
+                String.format(Locale.US, "IF(J%d>0, E%d/J%d, 0)", excelRowNumber, excelRowNumber, excelRowNumber)
         );
 
         try (FileOutputStream fos = new FileOutputStream(file)) {
@@ -343,9 +391,6 @@ public class Driver_job1 {
             "Valid_Dislikes_GT_Likes",
             "Discarded_Likes_GE_Dislikes",
             "Unique_Titles_Output",
-            "Records_US",
-            "Records_GB",
-            "Records_DE",
             "Elapsed_Real_s",
             "Throughput_MB_s"
         };
@@ -367,154 +412,220 @@ public class Driver_job1 {
 package com.bigdata;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
 import org.apache.hadoop.io.LongWritable;
+import org.apache.hadoop.io.NullWritable;
 import org.apache.hadoop.io.Text;
-import org.apache.hadoop.mapred.FileSplit;
 import org.apache.hadoop.mapred.JobConf;
 import org.apache.hadoop.mapred.MapReduceBase;
 import org.apache.hadoop.mapred.Mapper;
 import org.apache.hadoop.mapred.OutputCollector;
 import org.apache.hadoop.mapred.Reporter;
 
-public class Mapper_job1 extends MapReduceBase implements Mapper<LongWritable, Text, Text, Text> {
+public class Mapper_job1 extends MapReduceBase
+        implements Mapper<LongWritable, Text, Text, NullWritable> {
 
-    public enum BenchmarkCounters {
-        MAP_RECORDS_READ,
-        MAP_VALID_DISLIKES_GT_LIKES,
-        MAP_DISCARDED_LIKES_GE_DISLIKES,
-        MAP_REGION_US,
-        MAP_REGION_GB,
-        MAP_REGION_DE
+    public enum StatsCounter {
+        RECORDS_READ,
+        VALID_RECORDS,
+        DISCARDED_RECORDS,
+        RECORDS_US,
+        RECORDS_GB,
+        RECORDS_DE,
+        RECORDS_CA,
+        RECORDS_FR,
+        RECORDS_RU,
+        RECORDS_MX,
+        RECORDS_KR,
+        RECORDS_JP,
+        RECORDS_IN,
+        RECORDS_UNKNOWN
     }
 
-    private String targetRegion = "ALL";
+    private static final Set<String> ALL_REGIONS = Collections.unmodifiableSet(
+            new HashSet<>(Arrays.asList("US", "GB", "DE", "CA", "FR", "RU", "MX", "KR", "JP", "IN"))
+    );
+
+    // Es. USvideos.csv, GB_trending_...csv, DE-videos.csv
+    private static final Pattern REGION_FILE_PATTERN = Pattern.compile(
+            "(?:^|[^A-Z])(US|GB|DE|CA|FR|RU|MX|KR|JP|IN)(?:VIDEOS|[_-]|\\.CSV|$)"
+    );
+
+    private Set<String> allowedRegions;
+    private String region = "UNKNOWN";
     private final Text outKey = new Text();
-    private final Text outValue = new Text();
 
     @Override
     public void configure(JobConf job) {
-        String configured = job.get("yt.target.region", "ALL").trim().toUpperCase();
-        if (!configured.isEmpty()) {
-            this.targetRegion = configured;
+        String rawFilter = job.get("yt.target.region", "ALL").trim().toUpperCase(Locale.ROOT);
+        this.allowedRegions = parseRegionFilter(rawFilter);
+
+        String inputFile = job.get("map.input.file", "");
+        this.region = detectRegionFromPath(inputFile);
+    }
+
+    private Set<String> parseRegionFilter(String filter) {
+        if (filter.isEmpty() || "ALL".equals(filter) || "10".equals(filter)) {
+            return ALL_REGIONS;
         }
+        if ("3".equals(filter)) {
+            return new HashSet<>(Arrays.asList("US", "GB", "DE"));
+        }
+        if ("6".equals(filter)) {
+            return new HashSet<>(Arrays.asList("US", "GB", "DE", "CA", "FR", "RU"));
+        }
+        Set<String> selected = new HashSet<>();
+        for (String token : filter.split("[,;\\s]+")) {
+            String reg = token.trim().toUpperCase(Locale.ROOT);
+            if (ALL_REGIONS.contains(reg)) {
+                selected.add(reg);
+            }
+        }
+        return selected.isEmpty() ? ALL_REGIONS : selected;
     }
 
     @Override
     public void map(LongWritable key, Text value,
-                    OutputCollector<Text, Text> output,
+                    OutputCollector<Text, NullWritable> output,
                     Reporter reporter) throws IOException {
 
+        reporter.incrCounter(StatsCounter.RECORDS_READ, 1);
+
         String line = value.toString();
-
-        // 1. Saltiamo la riga di intestazione (header) ed eventuali righe vuote
         if (line.isEmpty() || line.startsWith("video_id,")) {
+            reporter.incrCounter(StatsCounter.DISCARDED_RECORDS, 1);
             return;
         }
 
-        // 2. Rileviamo la regione dal nome del file (se disponibile) e applichiamo eventuale filtro
-        String region = detectRegion(reporter);
-        if (!"ALL".equals(targetRegion) && !targetRegion.equals(region)) {
+        List<String> cols = parseCsvLine(line);
+        if (cols.size() < 10) {
+            reporter.incrCounter(StatsCounter.DISCARDED_RECORDS, 1);
             return;
         }
 
-        // 3. Automa per estrarre:
-        //    colIndex 1 -> trending_date
-        //    colIndex 2 -> title
-        //    colIndex 8 -> likes
-        //    colIndex 9 -> dislikes
-        boolean inQuotes = false;
-        int colIndex = 0;
-        StringBuilder trendingDate = new StringBuilder();
-        StringBuilder titleSb = new StringBuilder();
-        StringBuilder likesSb = new StringBuilder();
-        StringBuilder dislikesSb = new StringBuilder();
-
-        for (int i = 0; i < line.length(); i++) {
-            char c = line.charAt(i);
-
-            if (c == '"') {
-                if (inQuotes && i + 1 < line.length() && line.charAt(i + 1) == '"') {
-                    if (colIndex == 2) {
-                        titleSb.append('"');
-                    }
-                    i++;
-                } else {
-                    inQuotes = !inQuotes;
-                }
-            } else if (c == ',' && !inQuotes) {"=== BENCHMARK START ===");
-                colIndex++;
-                if (colIndex > 9) {
-                    break; // Abbiamo già tutto ciò che serve
-                }
-            } else if (colIndex == 1) {
-                trendingDate.append(c);
-            } else if (colIndex == 2) {
-                titleSb.append(c);
-            } else if (colIndex == 8) {
-                likesSb.append(c);
-            } else if (colIndex == 9) {
-                dislikesSb.append(c);
-            }
-        }
-
-        // 4. Controllo anti-righe spezzate su trending_date (XX.XX.XX)
-        String dateStr = trendingDate.toString().trim();
-        if (!dateStr.matches("\\d{2}\\.\\d{2}\\.\\d{2}")) {
-            return;
-        }
-
-        if (reporter != null) {
-            reporter.incrCounter(BenchmarkCounters.MAP_RECORDS_READ, 1L);
-            if ("US".equals(region)) {
-                reporter.incrCounter(BenchmarkCounters.MAP_REGION_US, 1L);
-            } else if ("GB".equals(region)) {
-                reporter.incrCounter(BenchmarkCounters.MAP_REGION_GB, 1L);
-            } else if ("DE".equals(region)) {
-                reporter.incrCounter(BenchmarkCounters.MAP_REGION_DE, 1L);
-            }
-        }
-
-        String title = titleSb.toString().trim().replace("\t", " ");
+        String title = normalizeTitle(cols.get(2));
         if (title.isEmpty()) {
+            reporter.incrCounter(StatsCounter.DISCARDED_RECORDS, 1);
             return;
         }
 
         long likes;
         long dislikes;
         try {
-            likes = Long.parseLong(likesSb.toString().trim());
-            dislikes = Long.parseLong(dislikesSb.toString().trim());
+            likes = Long.parseLong(cols.get(8).trim());
+            dislikes = Long.parseLong(cols.get(9).trim());
         } catch (NumberFormatException e) {
+            reporter.incrCounter(StatsCounter.DISCARDED_RECORDS, 1);
             return;
         }
 
-        // 5. Filtro principale: dislikes > likes
-        if (dislikes > likes) {
-            if (reporter != null) {
-                reporter.incrCounter(BenchmarkCounters.MAP_VALID_DISLIKES_GT_LIKES, 1L);
-            }
-            outKey.set(title);
-            outValue.set(region + "\t" + likes + "\t" + dislikes);
-            output.collect(outKey, outValue);
-        } else if (reporter != null) {
-            reporter.incrCounter(BenchmarkCounters.MAP_DISCARDED_LIKES_GE_DISLIKES, 1L);
+        if (dislikes <= likes) {
+            reporter.incrCounter(StatsCounter.DISCARDED_RECORDS, 1);
+            return;
         }
+
+        incrementRegionCounter(region, reporter);
+
+        if (!allowedRegions.contains(region)) {
+            reporter.incrCounter(StatsCounter.DISCARDED_RECORDS, 1);
+            return;
+        }
+
+        reporter.incrCounter(StatsCounter.VALID_RECORDS, 1);
+        outKey.set(title);
+        output.collect(outKey, NullWritable.get());
     }
 
-    private String detectRegion(Reporter reporter) {
-        if (reporter != null && reporter.getInputSplit() instanceof FileSplit) {
-            String fileName = ((FileSplit) reporter.getInputSplit()).getPath().getName().toUpperCase();
-            if (fileName.contains("US")) {
-                return "US";
+    private static List<String> parseCsvLine(String line) {
+        List<String> fields = new ArrayList<>(16);
+        StringBuilder current = new StringBuilder();
+        boolean inQuotes = false;
+
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (inQuotes) {
+                if (c == '"') {
+                    if (i + 1 < line.length() && line.charAt(i + 1) == '"') {
+                        current.append('"');
+                        i++;
+                    } else {
+                        inQuotes = false;
+                    }
+                } else {
+                    current.append(c);
+                }
+            } else {
+                if (c == '"') {
+                    inQuotes = true;
+                } else if (c == ',') {
+                    fields.add(current.toString());
+                    current.setLength(0);
+                } else {
+                    current.append(c);
+                }
             }
-            if (fileName.contains("GB")) {
-                return "GB";
+        }
+        fields.add(current.toString());
+        return fields;
+    }
+
+    private static String normalizeTitle(String rawTitle) {
+        if (rawTitle == null) {
+            return "";
+        }
+        String cleaned = rawTitle.replace("\"", "").replaceAll("\\s+", " ").trim();
+        if (cleaned.isEmpty()) {
+            return "";
+        }
+        boolean hasLetterOrDigit = false;
+        for (int i = 0; i < cleaned.length(); i++) {
+            if (Character.isLetterOrDigit(cleaned.charAt(i))) {
+                hasLetterOrDigit = true;
+                break;
             }
-            if (fileName.contains("DE")) {
-                return "DE";
+        }
+        return hasLetterOrDigit ? cleaned : "";
+    }
+
+    private static String detectRegionFromPath(String path) {
+        if (path == null || path.isEmpty()) {
+            return "UNKNOWN";
+        }
+        int lastSlash = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
+        String fileName = (lastSlash >= 0) ? path.substring(lastSlash + 1) : path;
+        Matcher matcher = REGION_FILE_PATTERN.matcher(fileName.toUpperCase(Locale.ROOT));
+        if (matcher.find()) {
+            String candidate = matcher.group(1);
+            if (ALL_REGIONS.contains(candidate)) {
+                return candidate;
             }
         }
         return "UNKNOWN";
+    }
+
+    private static void incrementRegionCounter(String reg, Reporter reporter) {
+        switch (reg) {
+            case "US": reporter.incrCounter(StatsCounter.RECORDS_US, 1); break;
+            case "GB": reporter.incrCounter(StatsCounter.RECORDS_GB, 1); break;
+            case "DE": reporter.incrCounter(StatsCounter.RECORDS_DE, 1); break;
+            case "CA": reporter.incrCounter(StatsCounter.RECORDS_CA, 1); break;
+            case "FR": reporter.incrCounter(StatsCounter.RECORDS_FR, 1); break;
+            case "RU": reporter.incrCounter(StatsCounter.RECORDS_RU, 1); break;
+            case "MX": reporter.incrCounter(StatsCounter.RECORDS_MX, 1); break;
+            case "KR": reporter.incrCounter(StatsCounter.RECORDS_KR, 1); break;
+            case "JP": reporter.incrCounter(StatsCounter.RECORDS_JP, 1); break;
+            case "IN": reporter.incrCounter(StatsCounter.RECORDS_IN, 1); break;
+            default:   reporter.incrCounter(StatsCounter.RECORDS_UNKNOWN, 1); break;
+        }
     }
 }
 ```
@@ -527,6 +638,7 @@ package com.bigdata;
 import java.io.IOException;
 import java.util.Iterator;
 
+import org.apache.hadoop.io.NullWritable;
 import org.apache.hadoop.io.Text;
 import org.apache.hadoop.mapred.MapReduceBase;
 import org.apache.hadoop.mapred.OutputCollector;
@@ -534,20 +646,20 @@ import org.apache.hadoop.mapred.Reducer;
 import org.apache.hadoop.mapred.Reporter;
 
 public class Reducer_job1 extends MapReduceBase
-        implements Reducer<Text, Text, Text, Text> {
+        implements Reducer<Text, NullWritable, Text, NullWritable> {
 
     public enum ReduceCounters {
         REDUCE_UNIQUE_TITLES_EMITTED
     }
 
-    private static final Text EMPTY_VALUE = new Text("");
+    private final Text outKey = new Text();
 
     @Override
-    public void reduce(Text key, Iterator<Text> values,
-                       OutputCollector<Text, Text> output,
+    public void reduce(Text key, Iterator<NullWritable> values,
+                       OutputCollector<Text, NullWritable> output,
                        Reporter reporter) throws IOException {
 
-        if (key == null) {
+        if (key == null || values == null || !values.hasNext()) {
             return;
         }
 
@@ -556,32 +668,12 @@ public class Reducer_job1 extends MapReduceBase
             return;
         }
 
-        boolean hasValidEntry = false;
-
-        while (values.hasNext()) {
-            String raw = values.next().toString();
-            String[] parts = raw.split("\t", -1);
-            if (parts.length < 2) {
-                continue;
-            }
-
-            try {
-                long likes = Long.parseLong(parts[parts.length - 2].trim());
-                long dislikes = Long.parseLong(parts[parts.length - 1].trim());
-                if (dislikes > likes) {
-                    hasValidEntry = true;
-                }
-            } catch (NumberFormatException e) {
-                continue;
-            }
+        if (reporter != null) {
+            reporter.incrCounter(ReduceCounters.REDUCE_UNIQUE_TITLES_EMITTED, 1L);
         }
 
-        if (hasValidEntry) {
-            if (reporter != null) {
-                reporter.incrCounter(ReduceCounters.REDUCE_UNIQUE_TITLES_EMITTED, 1L);
-            }
-            output.collect(new Text(title), EMPTY_VALUE);
-        }
+        outKey.set(title);
+        output.collect(outKey, NullWritable.get());
     }
 }
 ```
