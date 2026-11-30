@@ -14,7 +14,7 @@
 
 L'obiettivo del **Job 1** è individuare i titoli dei video YouTube (`title`) che, all'interno delle classifiche giornaliere dei video in tendenza, presentano un **numero di dislikes strettamente maggiore rispetto al numero di likes** (dislikes > likes).
 
-Poiché un medesimo video può comparire in tendenza per più giorni consecutivi o in diverse regioni geografiche, la soluzione adottata prevede **un singolo job MapReduce** strutturato per filtrare i record direttamente in fase di *Map*, ridurre il traffico di rete mediante l'uso di `NullWritable` come tipo valore e l'impiego di `Reducer_job1` anche come **Combiner** (`conf.setCombinerClass(Reducer_job1.class)`), garantendo infine in fase di *Reduce* l'emissione deduplicata di ciascun titolo univoco una sola volta. Il filtro regionale supporta sia preset numerici (`3`, `6`, `10`/`ALL`) sia elenchi personalizzati tramite la proprietà `yt.target.region`, con rilevamento automatico della regione dal percorso del file di input (`map.input.file`).
+Poiché un medesimo video può comparire in tendenza per più giorni consecutivi o in diverse regioni geografiche, la soluzione adottata prevede **un singolo job MapReduce** strutturato per filtrare i record direttamente in fase di *Map*, ridurre il traffico di rete mediante l'uso di `NullWritable` come tipo valore e l'impiego di `Reducer_job1` anche come **Combiner** (`conf.setCombinerClass(Reducer_job1.class)`), garantendo infine in fase di *Reduce* l'emissione deduplicata di ciascun titolo univoco una sola volta. Il filtro regionale supporta sia preset numerici (`1`, `2`, `3`/`ALL`) sia elenchi personalizzati tramite la proprietà `yt.target.region`, con rilevamento automatico della regione dal percorso del file di input (`map.input.file`).
 
 ### Pipeline di Elaborazione
 
@@ -209,7 +209,7 @@ public class Driver_job1 {
 
     public static void main(String[] args) throws Exception {
         if (args.length < 2) {
-            System.err.println("Usage: Driver_job1 <input path> <output path> [label] [region: ALL|3|6|10|US,GB,DE,...]");
+            System.err.println("Usage: Driver_job1 <input path> <output path> [label] [region: ALL|1|2|3|US,GB,DE,...]");
             System.exit(1);
         }
         if (args.length > 0 && (args[0].equals("com.bigdata.Driver_job1") || args[0].equals("Driver_job1"))) {
@@ -483,13 +483,13 @@ public class Mapper_job1 extends MapReduceBase
     }
 
     private Set<String> parseRegionFilter(String filter) {
-        if (filter.isEmpty() || "ALL".equals(filter) || "10".equals(filter)) {
+        if (filter.isEmpty() || "ALL".equals(filter) || "3".equals(filter)) {
             return ALL_REGIONS;
         }
-        if ("3".equals(filter)) {
+        if ("1".equals(filter)) {
             return new HashSet<>(Arrays.asList("US", "GB", "DE"));
         }
-        if ("6".equals(filter)) {
+        if ("2".equals(filter)) {
             return new HashSet<>(Arrays.asList("US", "GB", "DE", "CA", "FR", "RU"));
         }
         Set<String> selected = new HashSet<>();
