@@ -148,7 +148,7 @@ Reacting to Hate Comments!
 
 ## 4. Analisi delle Performance (Benchmark Job 1)
 
-Sono stati eseguiti **9 benchmark sperimentali** sul codice ottimizzato (con `NullWritable` e `Combiner`), combinando le 3 dimensioni crescenti del dataset (`input_1`, `input_2` e `input_3`, corrispondenti rispettivamente a `1`, `2` e `3` file CSV) con le 3 modalità di esecuzione Hadoop configurate (`Locale`, `Pseudo_NoYARN`, `Pseudo_ConYARN`).
+Sono stati eseguiti **9 benchmark sperimentali** sul codice ottimizzato (con `NullWritable` e `Combiner`), combinando le 3 dimensioni crescenti del dataset (`input_1`, `input_2` e `input_3`, corrispondenti rispettivamente a `3`, `6` e `10` file CSV) con le 3 modalità di esecuzione Hadoop configurate (`Locale`, `Pseudo_NoYARN`, `Pseudo_ConYARN`).
 
 ### Tabella Comparativa dei Tempi di Esecuzione (Real) e Throughput
 
