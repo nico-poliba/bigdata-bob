@@ -54,7 +54,7 @@ Di seguito è riportata la logica algoritmica delle fasi di **Map** e **Reduce**
 // --- FASE DI MAP ---
 CONFIGURE(conf):
     rawFilter <- conf.get("yt.target.region", default = "ALL").trim().toUpperCase()
-    allowedRegions <- parseRegionFilter(rawFilter) // ALL/10 -> 10 regioni; 3 -> US,GB,DE; 6 -> US,GB,DE,CA,FR,RU; o lista custom
+    allowedRegions <- parseRegionFilter(rawFilter) // ALL/3 -> 10 regioni; 1 -> US,GB,DE; 2 -> US,GB,DE,CA,FR,RU; o lista custom
     inputFile <- conf.get("map.input.file", default = "")
     region <- detectRegionFromPath(inputFile) // fallback: "UNKNOWN"
 
@@ -113,9 +113,9 @@ I contatori estratti al termine dell'esecuzione dei job (`Counters`) mostrano la
 
 | Dataset | Regioni Incluse | File | Dim. (MB) | Record Validi Letti | Occorrenze (Dislikes > Likes) | Record Scartati (Likes ≥ Dislikes) | Titoli Univoci Emessi | Incidenza % su Record Validi | 
 | ----- | ----- | ----- | ----- | ----- | ----- | ----- | ----- | ----- | 
-| **`input_3`** | US, GB, DE | 3 | 170,72 | 120.705 | **1.690** | 119.015 | **623** | 1,40% | 
-| **`input_6`** | US, GB, DE, CA, FR, RU | 6 | 353,59 | 243.049 | **4.464** | 238.585 | **2.748** | 1,84% | 
-| **`input_10`** | Tutte (10 Regioni) | 10 | 514,16 | 375.942 | **6.886** | 369.055 | **4.145** | 1,83% | 
+| **`input_1`** | US, GB, DE | 3 | 170,72 | 120.705 | **1.690** | 119.015 | **623** | 1,40% | 
+| **`input_2`** | US, GB, DE, CA, FR, RU | 6 | 353,59 | 243.049 | **4.464** | 238.585 | **2.748** | 1,84% | 
+| **`input_3`** | Tutte (10 Regioni) | 10 | 514,16 | 375.942 | **6.886** | 369.055 | **4.145** | 1,83% | 
 
 ### Estratto dell'Output Grezzo (`part-00000` - Risultati Parziali)
 
@@ -144,19 +144,19 @@ Reacting to Hate Comments!
 
 * **Selettività del filtro:** I video con più dislikes che likes rappresentano una netta minoranza dei contenuti in tendenza (tra l'1,40% e l'1,84% dei record totali), confermando che i video virali tendono generalmente a ricevere un feedback positivo.
 
-* **Effetto della deduplicazione:** Nel dataset `input_3` (US, GB, DE), le **1.690** occorrenze giornaliere corrispondono a **623** video distinti (una media di circa 2,71 giorni/regioni di permanenza in classifica per video). Estendendo l'analisi a tutte e 10 le regioni (`input_10`), i record validi salgono a **6.886**, producendo **4.145** titoli univoci.
+* **Effetto della deduplicazione:** Nel dataset `input_1` (US, GB, DE), le **1.690** occorrenze giornaliere corrispondono a **623** video distinti (una media di circa 2,71 giorni/regioni di permanenza in classifica per video). Estendendo l'analisi a tutte e 10 le regioni (`input_3`), i record validi salgono a **6.886**, producendo **4.145** titoli univoci.
 
 ## 4. Analisi delle Performance (Benchmark Job 1)
 
-Sono stati eseguiti **9 benchmark sperimentali** sul codice ottimizzato (con `NullWritable` e `Combiner`), combinando le 3 dimensioni crescenti del dataset (`input_3`, `input_6` e `input_10`, corrispondenti rispettivamente a `3`, `6` e `10` file CSV) con le 3 modalità di esecuzione Hadoop configurate (`Locale`, `Pseudo_NoYARN`, `Pseudo_ConYARN`).
+Sono stati eseguiti **9 benchmark sperimentali** sul codice ottimizzato (con `NullWritable` e `Combiner`), combinando le 3 dimensioni crescenti del dataset (`input_1`, `input_2` e `input_3`, corrispondenti rispettivamente a `1`, `2` e `3` file CSV) con le 3 modalità di esecuzione Hadoop configurate (`Locale`, `Pseudo_NoYARN`, `Pseudo_ConYARN`).
 
 ### Tabella Comparativa dei Tempi di Esecuzione (Real) e Throughput
 
 | Dataset | Regioni | Dim. (MB) | Record Letti | Locale Real (s) | Locale Throughput (MB/s) | Pseudo No YARN Real (s) | Pseudo No YARN Throughput (MB/s) | Pseudo Con YARN Real (s) | Pseudo Con YARN Throughput (MB/s) | Overhead YARN vs No YARN (s) | Rapporto YARN / No YARN | 
 | ----- | ----- | ----- | ----- | ----- | ----- | ----- | ----- | ----- | ----- | ----- | ----- | 
-| **`input_3`** | US, GB, DE | 170,72 | 120.705 | **8,300** | 20,57 | **9,200** | 18,56 | **35,000** | 4,88 | **+25,800** | **3,80x** | 
-| **`input_6`** | US, GB, DE, CA, FR, RU | 353,59 | 243.049 | **11,300** | 31,29 | **13,400** | 26,39 | **43,000** | 8,22 | **+29,600** | **3,21x** | 
-| **`input_10`** | Tutte (10 Regioni) | 514,16 | 375.942 | **13,200** | 38,95 | **16,500** | 31,16 | **61,000** | 8,43 | **+44,500** | **3,70x** | 
+| **`input_1`** | US, GB, DE | 170,72 | 120.705 | **8,300** | 20,57 | **9,200** | 18,56 | **35,000** | 4,88 | **+25,800** | **3,80x** | 
+| **`input_2`** | US, GB, DE, CA, FR, RU | 353,59 | 243.049 | **11,300** | 31,29 | **13,400** | 26,39 | **43,000** | 8,22 | **+29,600** | **3,21x** | 
+| **`input_3`** | Tutte (10 Regioni) | 514,16 | 375.942 | **13,200** | 38,95 | **16,500** | 31,16 | **61,000** | 8,43 | **+44,500** | **3,70x** | 
 | **MEDIA** | *Media sui 3 dataset* | **346,16** | **246.565** | **10,933** | **30,27** | **13,033** | **25,37** | **46,333** | **7,18** | **+33,300** | **3,57x** | 
 
 ### Rappresentazione Grafica dei Tempi di Esecuzione
@@ -167,11 +167,11 @@ Sono stati eseguiti **9 benchmark sperimentali** sul codice ottimizzato (con `Nu
 
 ### Osservazioni e Commento Critico
 
-1. **Predominio della Modalità Locale e crescita del throughput:** La modalità *Locale* risulta la più veloce su tutti e tre i dataset con tempi di **8,300 s** (`input_3`), **11,300 s** (`input_6`) e **13,200 s** (`input_10`), per una media di **10,933 s**. Al crescere del dataset da 170,72 MB a 514,16 MB (circa 3,01x in volume), il tempo aumenta solo di **1,59x** (da 8,300 s a 13,200 s), facendo salire il throughput da **20,57 MB/s** a **38,95 MB/s** (media **30,27 MB/s**) grazie all'accesso diretto al filesystem locale e all'ammortamento dei costi fissi di avvio della JVM.
+1. **Predominio della Modalità Locale e crescita del throughput:** La modalità *Locale* risulta la più veloce su tutti e tre i dataset con tempi di **8,300 s** (`input_1`), **11,300 s** (`input_2`) e **13,200 s** (`input_3`), per una media di **10,933 s**. Al crescere del dataset da 170,72 MB a 514,16 MB (circa 3,01x in volume), il tempo aumenta solo di **1,59x** (da 8,300 s a 13,200 s), facendo salire il throughput da **20,57 MB/s** a **38,95 MB/s** (media **30,27 MB/s**) grazie all'accesso diretto al filesystem locale e all'ammortamento dei costi fissi di avvio della JVM.
 
-2. **Allineamento di `Pseudo_NoYARN` e scalabilità sui blocchi HDFS:** L'esecuzione su HDFS senza YARN registra **9,200 s** (`input_3`), **13,400 s** (`input_6`) e **16,500 s** (`input_10`), con una media di **13,033 s**. Il sovraccarico rispetto alla modalità *Locale* resta contenuto tra **+0,900 s** (`input_3`) e **+3,300 s** (`input_10`), mentre il throughput cresce da **18,56 MB/s** a **31,16 MB/s** (media **25,37 MB/s**), dimostrando che il combinato disposto di `NullWritable` e `Combiner` riduce sensibilmente il peso dell'I/O e della deduplicazione intermedia su HDFS.
+2. **Allineamento di `Pseudo_NoYARN` e scalabilità sui blocchi HDFS:** L'esecuzione su HDFS senza YARN registra **9,200 s** (`input_1`), **13,400 s** (`input_2`) e **16,500 s** (`input_3`), con una media di **13,033 s**. Il sovraccarico rispetto alla modalità *Locale* resta contenuto tra **+0,900 s** (`input_1`) e **+3,300 s** (`input_3`), mentre il throughput cresce da **18,56 MB/s** a **31,16 MB/s** (media **25,37 MB/s**), dimostrando che il combinato disposto di `NullWritable` e `Combiner` riduce sensibilmente il peso dell'I/O e della deduplicazione intermedia su HDFS.
 
-3. **Peso di YARN su singola macchina (`Pseudo_ConYARN` vs `Pseudo_NoYARN`):** L'esecuzione con YARN richiede **35,000 s** (`input_3`), **43,000 s** (`input_6`) e **61,000 s** (`input_10`), con una media di **46,333 s** e un throughput medio di **7,18 MB/s** (da 4,88 MB/s a 8,43 MB/s). Rispetto a `Pseudo_NoYARN`, YARN introduce un overhead di **+25,800 s** su `input_3` (rapporto **3,80x**), **+29,600 s** su `input_6` (rapporto **3,21x**) e **+44,500 s** su `input_10` (rapporto **3,70x**), con una media di **+33,300 s** e **3,57x**: su un singolo nodo e su dataset fino a 514,16 MB, la gestione dei container tramite *ResourceManager*, *NodeManager* e *ApplicationMaster* incide molto più del tempo effettivo di elaborazione dei dati.
+3. **Peso di YARN su singola macchina (`Pseudo_ConYARN` vs `Pseudo_NoYARN`):** L'esecuzione con YARN richiede **35,000 s** (`input_1`), **43,000 s** (`input_2`) e **61,000 s** (`input_3`), con una media di **46,333 s** e un throughput medio di **7,18 MB/s** (da 4,88 MB/s a 8,43 MB/s). Rispetto a `Pseudo_NoYARN`, YARN introduce un overhead di **+25,800 s** su `input_1` (rapporto **3,80x**), **+29,600 s** su `input_2` (rapporto **3,21x**) e **+44,500 s** su `input_3` (rapporto **3,70x**), con una media di **+33,300 s** e **3,57x**: su un singolo nodo e su dataset fino a 514,16 MB, la gestione dei container tramite *ResourceManager*, *NodeManager* e *ApplicationMaster* incide molto più del tempo effettivo di elaborazione dei dati.
 ## 5. Codice Sorgente (Appendice Job 1)
 
 ### `Driver_job1.java`
