@@ -2,241 +2,199 @@
 
 ## Ambiente di esecuzione - Hardware e Software
 
-**CPU**: AMD Ryzen 7 5700U - Limitazione a 6 core\
+**CPU**: AMD Ryzen 7 5700U - Limitazione a 6 core \
 **RAM**: 8192 MB \
-**OS**: Ubuntu 25.04 (Plucky Puffin) (64 bit) - Eseguito su Oracle VirtualBox\
+**OS**: Ubuntu 25.04 (Plucky Puffin) (64 bit) - Eseguito su Oracle VirtualBox \
 **Operatore**: Giuseppe Oliva
 
 ## 1. Descrizione e Pipeline MapReduce
 
-L'obiettivo del **Job 3** è individuare la categoria YouTube (`category title`) che registra il **numero medio più alto di visualizzazioni** (*highest average number of views*) all'interno del dataset dei video in tendenza.
+L'obiettivo del **Job 3** è individuare il titolo della categoria YouTube (`category title`) che registra il **numero medio più alto di visualizzazioni** (`views`) all'interno delle classifiche giornaliere dei video in tendenza.
 
-Poiché il campo `category_id` nei file CSV può associarsi a categorie differenti a seconda della regione, il progetto prevede l'utilizzo dei file JSON di mappatura (`<REGIONE>_category_id.json`) abbinati a ciascun file CSV. L'implementazione utilizza **un singolo job MapReduce** con un solo task di riduzione (`numReduceTasks = 1`). Questa scelta permette di calcolare la media delle visualizzazioni per ciascuna categoria nella fase `reduce()` e di effettuare il confronto globale per estrarre l'unico vincitore nella fase finale `cleanup()`, evitando la necessità di un secondo job MapReduce concatenato.
+Poiché il campo `category_id` nei file CSV può corrispondere a categorie diverse a seconda della regione, il Driver separa i file in ingresso: passa a `FileInputFormat` esclusivamente i file `.csv` e carica automaticamente i file `*_category_id.json` nella **Distributed Cache** (con symlink `#name`), evitando che il Mapper sprechi risorse leggendo i file JSON come righe di input.
 
-### Architettura dei Moduli
-
-* **Driver (`CategoryAvgDriver`):** configura l'istanza `Job`, imposta le classi di Mapper e Reducer, definisce i tipi intermedi (`Text`, `LongWritable`) e finali (`Text`, `DoubleWritable`) e fissa il numero di reducer a `1`. Inoltre, ispeziona la directory di input e carica automaticamente nella *Distributed Cache* eventuali file `*_category_id.json` presenti.
-* **Mapper (`CategoryAvgMapper`):**
-  * *Input:* coppie `<LongWritable, Text>` rappresentanti l'offset di riga e l'intera riga del file CSV.
-  * *Elaborazione:* nel metodo `setup()` identifica il prefisso regionale (es. `US`, `GB`, `DE`, `RU`) dal nome dello split di input tramite `FileSplit` e carica la mappa `category_id -> title` dal file JSON corrispondente in cache (utilizzando `CategoryID_<id>` come fallback nel caso il JSON non sia disponibile). Nel metodo `map()` scarta l'intestazione (`video_id,...`), effettua il parsing del CSV tramite espressione regolare (`CSV_PATTERN`) per gestire correttamente le virgole interne ai campi tra virgolette, estrae `category_id` (colonna 4) e `views` (colonna 7), e scarta eventuali righe malformate o con valori negativi.
-  * *Output:* coppie `<Text, LongWritable>` nella forma `<REGIONE - Categoria, views>`.
-* **Reducer (`CategoryAvgReducer`):**
-  * *Input:* coppie `<Text, Iterable<LongWritable>>` contenenti la categoria raggruppata e la lista di tutte le visualizzazioni associate.
-  * *Elaborazione:* per ogni chiave calcola `sumViews` e `count`, ricavando la media `avgViews = (double) sumViews / count`. Confronta tale media con la variabile di istanza `maxAverageViews`, aggiornando `bestCategory` qualora trovi un valore superiore. Al termine dell'elaborazione di tutte le chiavi, il metodo `cleanup()` emette l'unica coppia vincitrice.
-  * *Output:* una singola coppia `<Text, DoubleWritable>` rappresentante la categoria con media più alta e il relativo valore medio.
-
+Anche in questo caso si adotta **un singolo job MapReduce** con un solo task di riduzione (`numReduceTasks = 1`). Il Mapper risolve il titolo della categoria tramite il JSON della regione corrispondente e aggrega globalmente per titolo (`<categoryTitle, views>`), mentre il Reducer calcola la media per ogni categoria in `reduce()` e seleziona l'unico massimo globale nella fase finale `cleanup()`, evitando un secondo job concatenato.
 
 ### Pipeline di Elaborazione semplificata
 
 ```text
-Input CSV (Regioni YouTube) + File JSON (*_category_id.json in Distributed Cache)
+Input CSV (solo file *.csv) + File JSON (*_category_id.json in Distributed Cache)
        │
        ▼
-[ Mapper ]
-<"GB - CategoryID_28", 1450200>, <"RU - CategoryID_22", 215000000>, ...
+[ CategoryAvgMapper ]
+- setup(): carica <REGIONE>_category_id.json dalla Distributed Cache
+- map(): estrae (category_id, views) via automa a stati, valida trending_date e risolve category_id -> categoryTitle
+  Esempio output: <"Music", 12450300>, <"Entertainment", 1450200>, <"Music", 6820100>, ...
        │
        ▼
 [ Shuffle & Sort ]
-<"GB - CategoryID_28", [1450200, 9805000, ...]>,
-<"RU - CategoryID_22", [215000000, 145084101, ...]>
+<"Entertainment", [1450200, 980500, ...]>,
+<"Music", [12450300, 6820100, ...]>
        │
        ▼
 [ CategoryAvgReducer (1 Reduce Task) ]
-- reduce(): somma tutte le views e conta i video per ciascuna chiave,
+- reduce(): somma tutte le views e conta i video per ciascuna categoria,
             calcola avgViews = sumViews / count e aggiorna (bestCategory, maxAverageViews)
 - cleanup(): emissione finale della sola coppia con la media più alta
        │
        ▼
 Output HDFS (part-r-00000)
-- Dataset 1 (US, GB, DE):          GB - CategoryID_28	8160140.516129033
-- Dataset 2 (US, GB, DE, CA, FR, RU): RU - CategoryID_22	1.8004205080444026E8
-- Dataset 3 (Tutte le 10 Regioni): RU - CategoryID_22	1.8004205080444026E8
+- Dataset 1 (US, GB, DE):             Music	9601629.684264094
+- Dataset 2 (US, GB, DE, CA, FR, RU): Music	7360559.370997824
+- Dataset 3 (Tutte le 10 Regioni):    Music	6020771.720915463
 ```
 
----
+### Pipeline di Elaborazione in dettaglio
+
+```text
+Input CSV (solo file *.csv) + File JSON (*_category_id.json in Distributed Cache)
+       │
+       ▼
+[ CategoryAvgMapper ]
+- setup(): rileva la regione dal FileSplit e carica <REGIONE>_category_id.json
+           (da symlink locale YARN o tramite context.getCacheFiles())
+- map():
+  * Scarta righe vuote e intestazione ("video_id,...")
+  * Parsing CSV tramite automa a stati (gestione virgolette escaped "" e virgole interne)
+  * Estrazione selettiva di trending_date (col. 1), category_id (col. 4) e views (col. 7)
+  * Validazione formato data (\d{2}\.\d{2}\.\d{2}) per filtrare righe corrotte/spezzate
+  * Risoluzione category_id -> categoryTitle tramite mappa JSON regionale
+  * Output intermedio: <categoryTitle, views>
+       │
+       ▼
+[ Shuffle & Sort ]
+- Raggruppamento delle visualizzazioni per chiave globale (categoryTitle)
+       │
+       ▼
+[ CategoryAvgReducer (1 Reduce Task) ]
+- reduce(): somma le views e conta i video per ogni categoria, calcola la media
+            e aggiorna il massimo globale (bestCategory, maxAverageViews)
+- cleanup(): emissione finale della sola coppia <bestCategory, maxAverageViews>
+       │
+       ▼
+Output HDFS (Categoria con Media Visualizzazioni più Alta)
+```
 
 ## 2. Pseudocodice
 
-Di seguito è riportata la logica algoritmica delle tre componenti del job (**Mapper**, **Reducer** e **Driver**).
-
-### Mapper (`CategoryAvgMapper`)
+Di seguito è riportata la logica algoritmica delle fasi di **Map** e **Reduce** (comprensiva delle fasi di inizializzazione `setup` e chiusura `cleanup`):
 
 ```text
-// --- INIZIALIZZAZIONE MAPPER ---
-SETUP(context):
-    fileName <- getFileName(context.getInputSplit())
-    regionPrefix <- first 2 uppercase characters of fileName
-    categoryMap <- empty HashMap
-
-    for each cacheFile in context.getLocalCacheFiles() do
-        if cacheFile starts with regionPrefix AND ends with ".json" then
-            parse (id -> title) entries from cacheFile into categoryMap
-
 // --- FASE DI MAP ---
-MAP(key, value, context):
-    line <- value.toString()
-    if key == 0 AND line starts with "video_id," then
+SETUP():
+    regione <- prime 2 lettere del nome del file CSV (es. "US", "GB", "DE")
+    mappaCategorie <- caricaJSON(regione + "_category_id.json") // da symlink o cache
+
+MAP(chiave, riga):
+    if riga è vuota OR inizia con "video_id," then
         return
 
-    fields <- parseCSVWithRegex(line)
-    if fields.length <= 7 then
+    // Estrazione selettiva con automa a stati (interruzione dopo colonna 7)
+    (data, idCategoria, viewsStr) <- estraiCampiCSV(riga, colonne = [1, 4, 7])
+
+    // Scarta righe spezzate o malformate
+    if data non rispetta il formato "DD.MM.YY" then
         return
 
-    categoryId <- trim(fields[4])
-    viewsStr <- trim(fields[7])
+    views <- convertiInNumero(viewsStr)
+    if views è valido AND views >= 0 then
+        titoloCategoria <- cerca idCategoria in mappaCategorie
+        emit(titoloCategoria, views)
 
-    TRY
-        views <- parseLong(viewsStr)
-        if views < 0 then
-            return
 
-        categoryTitle <- categoryMap.getOrDefault(categoryId, "CategoryID_" + categoryId)
-        outKey <- regionPrefix + " - " + categoryTitle
-        emit(outKey, views)
-    CATCH NumberFormatException
-        // Scarta righe malformate o spezzate
-        return
-```
+// --- FASE DI REDUCE (eseguita su un singolo Reducer task) ---
+INITIALIZE:
+    bestCategory <- null
+    maxAverageViews <- -1.0
 
-### Reducer (`CategoryAvgReducer`)
-
-```text
-// --- INIZIALIZZAZIONE REDUCER (1 Reduce Task) ---
-INITIALIZE bestCategory <- null
-INITIALIZE maxAverageViews <- -1.0
-
-// --- FASE DI REDUCE ---
-REDUCE(key, values, context):
+REDUCE(categoryTitle, viewsList):
     sumViews <- 0
     count <- 0
-
-    for each val in values do
-        sumViews <- sumViews + val
+    for each v in viewsList do
+        sumViews <- sumViews + v
         count <- count + 1
 
     if count > 0 then
-        avgViews <- (double) sumViews / count
+        avgViews <- sumViews / count
         if avgViews > maxAverageViews then
             maxAverageViews <- avgViews
-            bestCategory <- key
+            bestCategory <- categoryTitle
 
-// --- FASE DI CHIUSURA ---
-CLEANUP(context):
+CLEANUP():
     if bestCategory != null then
         emit(bestCategory, maxAverageViews)
 ```
 
-### Driver (`CategoryAvgDriver`)
-
-```text
-START PROGRAM
-    if args.length != 2 then
-        print usage and EXIT(2)
-
-    CREATE Configuration conf
-    CREATE Job job WITH conf AND name "Category Highest Average Views"
-
-    SET job.jarByClass = CategoryAvgDriver
-    SET job.mapperClass = CategoryAvgMapper
-    SET job.reducerClass = CategoryAvgReducer
-    SET job.numReduceTasks = 1
-
-    SET job.mapOutputKeyClass = Text, job.mapOutputValueClass = LongWritable
-    SET job.outputKeyClass = Text, job.outputValueClass = DoubleWritable
-
-    SET inputPath = args[0], outputPath = args[1]
-    ADD inputPath and outputPath to job
-
-    for each file in inputPath do
-        if file.name ends with "_category_id.json" then
-            job.addCacheFile(file)
-
-    START job AND WAIT FOR COMPLETION
-END PROGRAM
-```
-
----
-
 ## 3. Risultati Ottenuti
 
-I risultati estratti dal file di output (`part-r-00000`) sono rimasti identici al variare delle tre modalità di esecuzione (Locale, Pseudo-Distributed senza YARN e Pseudo-Distributed con YARN) come banalmente ci si aspettava. Il cambiamento dei risultati è osservabile al cambiare del tipo di dataset. Da notare come i risultati con il dataset intero e quello considerante le regioni US, GB, DE, CA, FR, RU, sono uguali perchè entrambi contengono la regione che ha la categoria più vista in assoluto, cioè la Russia. Di seguito sono riportati gli output esatti nella loro formattazione originale generata da Hadoop (`Text \t DoubleWritable`).
+I risultati estratti dai file di output (`part-r-00000`) mostrano la categoria con il numero medio più alto di visualizzazioni al variare delle regioni incluse nel dataset. I risultati sono risultati identici in tutte e tre le modalità di esecuzione (Locale, Pseudo-Distributed senza YARN e Pseudo-Distributed con YARN).
 
-### Dataset 1 (`US_GB_DE`): US, GB, DE
+### Dataset 1 (`input_1`): US, GB, DE — 170,72 MB
 
-| Dataset | Categoria Vincitrice (`Regione - Categoria`) | Media Visualizzazioni (`DoubleWritable`) | Valore Esteso |
-| :--- | :--- | :---: | :---: |
-| **`US_GB_DE`** | `GB - CategoryID_28` | `8160140.516129033` | ~8,16 milioni |
-
-Output grezzo (`part-r-00000`):
-```text
-GB - CategoryID_28	8160140.516129033
-```
-
-### Dataset 2 (`US_GB_DE_CA_FR_RU`): US, GB, DE, CA, FR, RU
-
-| Dataset | Categoria Vincitrice (`Regione - Categoria`) | Media Visualizzazioni (`DoubleWritable`) | Valore Esteso |
-| :--- | :--- | :---: | :---: |
-| **`US_GB_DE_CA_FR_RU`** | `RU - CategoryID_22` | `1.8004205080444026E8` | ~180,04 milioni |
+| Dataset | Categoria Vincitrice (`category title`) | Media Visualizzazioni (`views`) |
+| :--- | :--- | :---: |
+| **`GB_US_DE`** | **Music** | **9.601.629,68** |
 
 Output grezzo (`part-r-00000`):
 ```text
-RU - CategoryID_22	1.8004205080444026E8
+Music	9601629.684264094
 ```
 
-### Dataset 3 (`ALL REGIONS`): Tutte le 10 Regioni (US, GB, DE, CA, FR, RU, MX, KR, JP, IN)
+### Dataset 2 (`input_2`): US, GB, DE, CA, FR, RU — 353,59 MB
 
-| Dataset | Categoria Vincitrice (`Regione - Categoria`) | Media Visualizzazioni (`DoubleWritable`) | Valore Esteso |
-| :--- | :--- | :---: | :---: |
-| **`ALL REGIONS`** | `RU - CategoryID_22` | `1.8004205080444026E8` | ~180,04 milioni |
+| Dataset | Categoria Vincitrice (`category title`) | Media Visualizzazioni (`views`) |
+| :--- | :--- | :---: |
+| **`GB_US_DE_CA_FR_RU`** | **Music** | **7.360.559,37** |
 
 Output grezzo (`part-r-00000`):
 ```text
-RU - CategoryID_22	1.8004205080444026E8
+Music	7360559.370997824
 ```
 
-### Analisi dei Risultati
+### Dataset 3 (`input_3`): Tutte le 10 Regioni (US, GB, DE, CA, FR, RU, MX, KR, JP, IN) — 514,16 MB
 
-* **Significato degli ID restituiti:** nei risultati compare il formato di fallback `CategoryID_<id>` (dove `28` corrisponde a *Science & Technology* e `22` a *People & Blogs* nei file JSON di YouTube), indice del fatto che la mappatura da cache JSON non ha risolto il titolo testuale per lo split letto, attivando correttamente il meccanismo di sicurezza previsto nel Mapper.
-* **Perché i risultati del secondo e del terzo dataset sono identici:** osservando gli output, si nota che `US_GB_DE_CA_FR_RU` e `ALL REGIONS` producono esattamente lo stesso risultato (`RU - CategoryID_22` con media `1.8004205080444026E8`, ovvero circa 180 milioni di visualizzazioni). La spiegazione è immediata:
-  1. Il secondo dataset è un **sottoinsieme stretto** del terzo dataset, e include già i dati della regione **RU**.
-  2. Poiché la chiave generata dal Mapper include il prefisso regionale (`RU - CategoryID_22`), l'aggiunta delle quattro nuove regioni (`MX`, `KR`, `JP`, `IN`) nel terzo dataset **non altera** in alcun modo i record e quindi la media calcolata per `RU - CategoryID_22`.
-  3. Nessuna delle categorie appartenenti alle quattro regioni aggiunte (`MX`, `KR`, `JP`, `IN`) raggiunge una media di visualizzazioni superiore a ~180,04 milioni; di conseguenza, il massimo globale rimane invariato tra il secondo e il terzo esperimento.
+| Dataset | Categoria Vincitrice (`category title`) | Media Visualizzazioni (`views`) |
+| :--- | :--- | :---: |
+| **`ALL_REGIONS`** | **Music** | **6.020.771,72** |
 
----
+Output grezzo (`part-r-00000`):
+```text
+Music	6020771.720915463
+```
+
+**Analisi dei risultati:** In tutti e tre i dataset la categoria **Music** domina nettamente per numero medio di visualizzazioni, confermando la forte viralità globale dei video musicali ufficiali rispetto alle altre categorie. Si osserva inoltre una progressiva diminuzione della media passando da 3 regioni ($\approx 9,60$ milioni) a 6 regioni ($\approx 7,36$ milioni) fino a tutte e 10 le regioni ($\approx 6,02$ milioni): tale andamento è dovuto al fatto che i mercati anglofoni di `input_1` (US e GB) concentrano le produzioni musicali internazionali con i volumi di traffico più elevati, mentre l'inclusione di mercati regionali aggiuntivi introduce un numero maggiore di video musicali locali con visualizzazioni medie più contenute.
 
 ## 4. Analisi delle Performance (Benchmark Job 3)
 
-Sono stati eseguiti **9 test sperimentali** per il Job 3, combinando i 3 dataset a dimensione crescente (`US_GB_DE`, `US_GB_DE_CA_FR_RU`, `ALL REGIONS`) con le 3 configurazioni dell'ambiente Hadoop (**Locale**, **Pseudo-Distributed senza YARN** e **Pseudo-Distributed con YARN**). Per uniformità di confronto, i tempi misurati in minuti e secondi nella modalità YARN sono stati convertiti in secondi.
+Sono stati eseguiti **9 benchmark sperimentali** per il Job 3, combinando 3 dimensioni crescenti del dataset di input (`input_1`, `input_2`, `input_3`) con le 3 modalità di esecuzione Hadoop configurate (`Local Mode`, `Pseudo-Distributed senza YARN`, `Pseudo-Distributed con YARN`).
 
 ### Tabella Comparativa dei Tempi di Esecuzione (Real)
 
 | Dataset | Regioni | Dim. (MB) | Locale Real (s) | Locale Throughput (MB/s) | Pseudo No YARN Real (s) | Pseudo No YARN Throughput (MB/s) | Pseudo Con YARN Real (s) | Pseudo Con YARN Throughput (MB/s) | Overhead YARN vs No YARN (s) | Rapporto YARN / No YARN |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **`US_GB_DE`** | US, GB, DE | 170,72 | **20,190** | **8,46** | **21,599** | **7,90** | **82,376** *(1m 22,376s)* | **2,07** | +60,777 | 3,81x |
-| **`US_GB_DE_CA_FR_RU`** | US, GB, DE, CA, FR, RU | 353,59 | **23,902** | **14,79** | **33,485** | **10,56** | **106,222** *(1m 46,222s)* | **3,33** | +72,737 | 3,17x |
-| **`ALL REGIONS`** | Tutte (10 Regioni) | 514,16 | **35,455** | **14,50** | **45,074** | **11,41** | **122,359** *(2m 02,359s)* | **4,20** | +77,285 | 2,71x |
+| **`input_1`** | US, GB, DE | 170,72 | **9,813** | **17,40** | **27,361** | **6,24** | **66,434** | **2,57** | 39,07 | 2,43x |
+| **`input_2`** | US, GB, DE, CA, FR, RU | 353,59 | **11,933** | **29,63** | **34,212** | **10,34** | **85,96** | **4,11** | 51,75 | 2,51x |
+| **`input_3`** | Tutte (10 Regioni) | 514,16 | **14,094** | **36,48** | **42,01** | **12,24** | **91,839** | **5,60** | 49,83 | 2,19x |
 
 ### Rappresentazione Grafica dei Tempi di Esecuzione
 
-![Confronto Tempi Real (s) per Ambiente e Dimensione Input — Job 2](img/istogramma_job_3.jpeg)
+![Confronto Tempi Real (s) per Ambiente e Dimensione Input — Job 3](img/istogramma_job_3_NEW.png)
 
-![Andamento Tempi Real (s) al Crescere del Dataset — Job 2](img/grafico_linee_job_3.jpeg)
+![Andamento Tempi Real (s) al Crescere del Dataset — Job 3](img/grafico_linee_job_3_NEW.png)
 
 ### Osservazioni e Commento Critico
 
-1. **Andamento crescente dei tempi nei diversi ambienti:** Dai test emerge chiaramente che i tempi di esecuzione aumentano progressivamente (e dunque le prestazioni in termini di rapidità diminuiscono) passando dalla modalità **Locale** (media $26,516\text{ s}$) alla modalità **Pseudo-Distributed senza YARN** (media $33,386\text{ s}$) fino alla modalità **Pseudo-Distributed con YARN** (media $103,652\text{ s}$). Tale comportamento è pienamente atteso su una singola macchina virtuale.
-2. **Rallentamento in modalità Pseudo-Distributed senza YARN:** Rispetto alla modalità locale — in cui tutte le risorse sono dedicate direttamente all'esecuzione del job senza livelli intermedi — in modalità pseudo-distribuita si osserva un leggero ma costante rallentamento ($+1,409\text{ s}$ su 3 regioni, $+9,583\text{ s}$ su 6 regioni, $+9,619\text{ s}$ su 10 regioni). Questo è dovuto al fatto che la singola macchina deve istanziare e gestire **processi JVM separati** per emulare i demoni del sistema distribuito (come `NameNode` e `DataNode` su HDFS) e gestire la lettura/scrittura tramite il filesystem distribuito emulato.
-3. **Impatto dell'overhead di YARN:** La configurazione **Pseudo-Distributed con YARN** risulta la più lenta in assoluto (con un overhead medio di $+70,266\text{ s}$ rispetto alla versione senza YARN e tempi fino a $3,81\text{x}$ superiori). Su un singolo nodo, infatti, non si beneficia del parallelismo fisico di un vero cluster, ma si paga interamente l'overhead architetturale di YARN: l'esecuzione dei **nodi di gestione** (`ResourceManager` e `NodeManager`), la negoziazione delle risorse, l'avvio dell'`ApplicationMaster` e la **creazione/distruzione dei container** (con le rispettive JVM `YarnChild`) per ciascun Map e Reduce task.
-4. **Scalabilità rispetto alla dimensione del dataset:** All'interno di ciascuna modalità, il tempo cresce in modo regolare all'aumentare delle regioni elaborate. Si nota inoltre che il rapporto `YARN / No YARN` decresce dal $3,81\text{x}$ del dataset più piccolo al $2,71\text{x}$ dell'intero dataset: ciò conferma che l'overhead di YARN ha una forte componente fissa, che tende ad ammortizzarsi man mano che il volume dei dati da elaborare aumenta.
-
----
+1. **Rallentamento in modalità Pseudo-Distributed senza YARN rispetto al Locale:** Passando dalla modalità *Locale* alla modalità *Pseudo-Distributed senza YARN*, i tempi di esecuzione aumentano. Ciò avviene perché la singola macchina virtuale deve istanziare e gestire **processi JVM separati** per simulare la rete pseudo-distribuita (in particolare i demoni HDFS `NameNode` e `DataNode`), introducendo un costo aggiuntivo di comunicazione e gestione del filesystem distribuito emulato.
+2. **Impatto dell'overhead di YARN su singola macchina:** La modalità *Pseudo-Distributed con YARN* risulta sistematicamente la più lenta. Su un singolo nodo, infatti, non si sfrutta il parallelismo fisico di un vero cluster multi-nodo, ma si paga interamente l'overhead legato all'esecuzione dei demoni di gestione (`ResourceManager` e `NodeManager`), all'avvio dell'`ApplicationMaster` e alla **creazione e distruzione dei container** per ogni Map e Reduce task.
+3. **Differenza minima tra `input_2` e `input_3` in modalità YARN:** La differenza contenuta nei tempi di esecuzione osservata tra `input_2` (6 regioni) e `input_3` (10 regioni) in ambiente YARN può essere spiegata dal fatto che parte dei dati e dei blocchi già elaborati nelle run precedenti rimane **salvata nella cache di sistema** (*page cache* del sistema operativo / buffer di memoria), velocizzando le operazioni di lettura su disco e attenuando l'impatto dell'aumento di dimensione del dataset.
+4. **Scalabilità rispetto alla dimensione del dataset:** All'interno di ciascuna modalità, il tempo cresce in modo più o meno regolare all'aumentare delle regioni elaborate. Si nota inoltre che il rapporto `YARN / No YARN` decresce dal $2,43\text{x}$ del dataset più piccolo al $2,19\text{x}$ dell'intero dataset: ciò conferma che l'overhead di YARN ha una forte componente fissa, che tende ad ammortizzarsi man mano che il volume dei dati da elaborare aumenta.
 
 ## 5. Codice Sorgente (Appendice Job 3)
 
 ### `CategoryAvgDriver.java`
 
 ```java
-package youtube.categoryavg;
+package CategoryAvg;
 
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.FileStatus;
@@ -277,18 +235,23 @@ public class CategoryAvgDriver {
         Path inputPath = new Path(args[0]);
         Path outputPath = new Path(args[1]);
 
-        FileInputFormat.addInputPath(job, inputPath);
-        FileOutputFormat.setOutputPath(job, outputPath);
-
         FileSystem fs = inputPath.getFileSystem(conf);
         if (fs.exists(inputPath) && fs.isDirectory(inputPath)) {
             for (FileStatus status : fs.listStatus(inputPath)) {
-                String name = status.getPath().getName();
-                if (name.endsWith("_category_id.json")) {
-                    job.addCacheFile(new URI(status.getPath().toUri().toString() + "#" + name));
+                Path filePath = status.getPath();
+                String name = filePath.getName();
+
+                if (name.endsWith(".csv")) {
+                    FileInputFormat.addInputPath(job, filePath);
+                } else if (name.endsWith("_category_id.json")) {
+                    job.addCacheFile(new URI(filePath.toUri().toString() + "#" + name));
                 }
             }
+        } else {
+            FileInputFormat.addInputPath(job, inputPath);
         }
+
+        FileOutputFormat.setOutputPath(job, outputPath);
 
         System.exit(job.waitForCompletion(true) ? 0 : 1);
     }
@@ -298,8 +261,9 @@ public class CategoryAvgDriver {
 ### `CategoryAvgMapper.java`
 
 ```java
-package youtube.categoryavg;
+package CategoryAvg;
 
+import org.apache.hadoop.fs.FileSystem;
 import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.io.LongWritable;
 import org.apache.hadoop.io.Text;
@@ -307,8 +271,13 @@ import org.apache.hadoop.mapreduce.Mapper;
 import org.apache.hadoop.mapreduce.lib.input.FileSplit;
 
 import java.io.BufferedReader;
-import java.io.FileReader;
+import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -317,75 +286,112 @@ import java.util.regex.Pattern;
 public class CategoryAvgMapper extends Mapper<LongWritable, Text, Text, LongWritable> {
 
     private final Map<String, String> categoryMap = new HashMap<>();
+    private final Text outKey = new Text();
+    private final LongWritable outValue = new LongWritable();
     private String regionPrefix = "UNKNOWN";
 
-    private static final Pattern CSV_PATTERN = Pattern.compile("\"([^\"]*)\"|([^,]+)");
+    private static final Pattern JSON_ITEM_PATTERN =
+            Pattern.compile("\"id\"\\s*:\\s*\"([^\"]+)\".*?\"title\"\\s*:\\s*\"([^\"]+)\"", Pattern.DOTALL);
 
     @Override
     protected void setup(Context context) throws IOException, InterruptedException {
         FileSplit fileSplit = (FileSplit) context.getInputSplit();
-        Path filePath = fileSplit.getPath();
-        String fileName = filePath.getName();
+        String fileName = fileSplit.getPath().getName();
 
         if (fileName.length() >= 2) {
             regionPrefix = fileName.substring(0, 2).toUpperCase();
         }
 
-        Path[] cacheFiles = context.getLocalCacheFiles();
+        String expectedJsonName = regionPrefix + "_category_id.json";
+
+        File localSymlink = new File(expectedJsonName);
+        if (localSymlink.exists() && localSymlink.isFile()) {
+            try (InputStream is = new FileInputStream(localSymlink)) {
+                loadCategoriesFromStream(is);
+                return;
+            }
+        }
+
+        URI[] cacheFiles = context.getCacheFiles();
         if (cacheFiles != null) {
-            for (Path cachePath : cacheFiles) {
-                if (cachePath.getName().startsWith(regionPrefix) && cachePath.getName().endsWith(".json")) {
-                    loadCategoriesFromJson(cachePath.toString());
+            for (URI cacheUri : cacheFiles) {
+                Path cachePath = new Path(cacheUri.getPath());
+                if (cachePath.getName().equalsIgnoreCase(expectedJsonName)) {
+                    FileSystem fs = FileSystem.get(cacheUri, context.getConfiguration());
+                    try (InputStream is = fs.open(cachePath)) {
+                        loadCategoriesFromStream(is);
+                        return;
+                    }
                 }
             }
         }
     }
 
-    private void loadCategoriesFromJson(String jsonFilePath) {
-        try (BufferedReader br = new BufferedReader(new FileReader(jsonFilePath))) {
-            StringBuilder sb = new StringBuilder();
+    private void loadCategoriesFromStream(InputStream is) throws IOException {
+        StringBuilder sb = new StringBuilder();
+        try (BufferedReader br = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
             String line;
             while ((line = br.readLine()) != null) {
                 sb.append(line);
             }
-            String content = sb.toString();
-
-            Pattern itemPattern = Pattern.compile("\"id\"\\s*:\\s*\"([^\"]+)\".*?\"title\"\\s*:\\s*\"([^\"]+)\"", Pattern.DOTALL);
-            Matcher matcher = itemPattern.matcher(content);
-            while (matcher.find()) {
-                String id = matcher.group(1).trim();
-                String title = matcher.group(2).trim();
-                categoryMap.put(id, title);
-            }
-        } catch (IOException e) {
         }
-    }
 
-    private String[] parseCsvLine(String line) {
-        java.util.List<String> tokens = new java.util.ArrayList<>();
-        Matcher matcher = CSV_PATTERN.matcher(line);
+        Matcher matcher = JSON_ITEM_PATTERN.matcher(sb.toString());
         while (matcher.find()) {
-            String val = matcher.group(1) != null ? matcher.group(1) : matcher.group(2);
-            tokens.add(val.trim());
+            String id = matcher.group(1).trim();
+            String title = matcher.group(2).trim();
+            categoryMap.put(id, title);
         }
-        return tokens.toArray(new String[0]);
     }
 
     @Override
     public void map(LongWritable key, Text value, Context context) throws IOException, InterruptedException {
         String line = value.toString();
 
-        if (key.get() == 0 && line.startsWith("video_id,")) {
+        if (line.isEmpty() || line.startsWith("video_id,")) {
             return;
         }
 
-        String[] fields = parseCsvLine(line);
-        if (fields.length <= 7) {
+        boolean inQuotes = false;
+        int colIndex = 0;
+        StringBuilder trendingDateSb = new StringBuilder();
+        StringBuilder categoryIdSb = new StringBuilder();
+        StringBuilder viewsSb = new StringBuilder();
+
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+
+            if (c == '"') {
+
+                if (inQuotes && i + 1 < line.length() && line.charAt(i + 1) == '"') {
+                    i++;
+                } else {
+                    inQuotes = !inQuotes;
+                }
+            } else if (c == ',' && !inQuotes) {
+                colIndex++;
+                if (colIndex > 7) {
+                    break;
+                }
+            } else if (colIndex == 1) {
+                trendingDateSb.append(c);
+            } else if (colIndex == 4) {
+                categoryIdSb.append(c);
+            } else if (colIndex == 7) {
+                viewsSb.append(c);
+            }
+        }
+
+        String dateStr = trendingDateSb.toString().trim();
+        if (!dateStr.matches("\\d{2}\\.\\d{2}\\.\\d{2}")) {
             return;
         }
 
-        String categoryId = fields[4].trim();
-        String viewsStr = fields[7].trim();
+        String categoryId = categoryIdSb.toString().trim();
+        String viewsStr = viewsSb.toString().trim();
+        if (categoryId.isEmpty() || viewsStr.isEmpty()) {
+            return;
+        }
 
         try {
             long views = Long.parseLong(viewsStr);
@@ -394,9 +400,10 @@ public class CategoryAvgMapper extends Mapper<LongWritable, Text, Text, LongWrit
             }
 
             String categoryTitle = categoryMap.getOrDefault(categoryId, "CategoryID_" + categoryId);
-            String outKey = regionPrefix + " - " + categoryTitle;
+            outKey.set(categoryTitle);
+            outValue.set(views);
 
-            context.write(new Text(outKey), new LongWritable(views));
+            context.write(outKey, outValue);
         } catch (NumberFormatException e) {
         }
     }
@@ -406,7 +413,7 @@ public class CategoryAvgMapper extends Mapper<LongWritable, Text, Text, LongWrit
 ### `CategoryAvgReducer.java`
 
 ```java
-package youtube.categoryavg;
+package CategoryAvg;
 
 import org.apache.hadoop.io.DoubleWritable;
 import org.apache.hadoop.io.LongWritable;
