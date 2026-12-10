@@ -82,11 +82,20 @@ jobs:
       # Qui in futuro potrai aggiungere l'avvio di HDFS/YARN o Spark Standalone e il caricare i subset su HDFS
 
       - name: Run raw benchmarks for modified jobs
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          JOB_1_CHANGED: ${{ steps.changes.outputs.job_1 }}
+          JOB_2_CHANGED: ${{ steps.changes.outputs.job_2 }}
+          JOB_3_CHANGED: ${{ steps.changes.outputs.job_3 }}
         run: |
           JOBS_TO_RUN=""
-          [ "${{ steps.changes.outputs.job_1 }}" == "true" ] && JOBS_TO_RUN="$JOBS_TO_RUN job_1"
-          [ "${{ steps.changes.outputs.job_2 }}" == "true" ] && JOBS_TO_RUN="$JOBS_TO_RUN job_2"
-          [ "${{ steps.changes.outputs.job_3 }}" == "true" ] && JOBS_TO_RUN="$JOBS_TO_RUN job_3"
+          if [ "$EVENT_NAME" == "workflow_dispatch" ]; then
+            JOBS_TO_RUN="job_2"
+          else
+            [ "$JOB_1_CHANGED" == "true" ] && JOBS_TO_RUN="$JOBS_TO_RUN job_1"
+            [ "$JOB_2_CHANGED" == "true" ] && JOBS_TO_RUN="$JOBS_TO_RUN job_2"
+            [ "$JOB_3_CHANGED" == "true" ] && JOBS_TO_RUN="$JOBS_TO_RUN job_3"
+          fi
 
           for job in $JOBS_TO_RUN; do
             echo "Running benchmark for $job..."
@@ -100,8 +109,14 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add 02-hadoop-spark/report/raw/*.csv
-          if ! git diff --staged --quiet; then
-            git commit -m "chore(bench): update raw spark benchmarks [skip ci]"
-            git push
+          shopt -s nullglob
+          files=(02-hadoop-spark/report/raw/*.csv)
+          if [ ${#files[@]} -gt 0 ]; then
+            git add "${files[@]}"
+            if ! git diff --staged --quiet; then
+              git commit -m "chore(bench): update raw spark benchmarks [skip ci]"
+              git push
+            fi
+          else
+            echo "Nessun file CSV presente in 02-hadoop-spark/report/raw/, commit saltato."
           fi
