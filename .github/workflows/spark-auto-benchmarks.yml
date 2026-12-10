@@ -43,9 +43,41 @@ jobs:
           python-version: '3.11'
 
       - name: Install dependencies
-        run: pip install pyspark
+        run: pip install pyspark kaggle
 
-      # Qui aggiungerai in seguito: cache/download dataset + avvio Spark/YARN se girano su runner
+      - name: Cache raw YouTube dataset
+        id: cache-kaggle
+        uses: actions/cache@v4
+        with:
+          path: /tmp/yt_raw
+          key: youtube-new-raw-v1
+
+      - name: Download dataset from Kaggle if not cached
+        if: steps.cache-kaggle.outputs.cache-hit != 'true'
+        env:
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+        run: |
+          mkdir -p /tmp/yt_raw
+          kaggle datasets download -d datasnaek/youtube-new -p /tmp/yt_raw --unzip
+
+      - name: Prepare input_1, input_2, input_3 subsets
+        run: |
+          mkdir -p /tmp/yt_subsets/input_1 /tmp/yt_subsets/input_2 /tmp/yt_subsets/input_3
+          # Dataset 1: US, GB, DE
+          cp /tmp/yt_raw/USvideos.csv /tmp/yt_raw/GBvideos.csv /tmp/yt_raw/DEvideos.csv \
+             /tmp/yt_raw/US_category_id.json /tmp/yt_raw/GB_category_id.json /tmp/yt_raw/DE_category_id.json \
+             /tmp/yt_subsets/input_1/
+          # Dataset 2: US, GB, DE, CA, FR, RU
+          cp /tmp/yt_raw/USvideos.csv /tmp/yt_raw/GBvideos.csv /tmp/yt_raw/DEvideos.csv \
+             /tmp/yt_raw/CAvideos.csv /tmp/yt_raw/FRvideos.csv /tmp/yt_raw/RUvideos.csv \
+             /tmp/yt_raw/US_category_id.json /tmp/yt_raw/GB_category_id.json /tmp/yt_raw/DE_category_id.json \
+             /tmp/yt_raw/CA_category_id.json /tmp/yt_raw/FR_category_id.json /tmp/yt_raw/RU_category_id.json \
+             /tmp/yt_subsets/input_2/
+          # Dataset 3: tutte le 10 regioni (US, GB, DE, CA, FR, RU, MX, KR, JP, IN)
+          cp /tmp/yt_raw/*videos.csv /tmp/yt_raw/*_category_id.json /tmp/yt_subsets/input_3/
+
+      # Qui in futuro potrai aggiungere l'avvio di HDFS/YARN o Spark Standalone e il caricare i subset su HDFS
 
       - name: Run raw benchmarks for modified jobs
         run: |
@@ -58,6 +90,7 @@ jobs:
             echo "Running benchmark for $job..."
             python3 02-hadoop-spark/scripts/run_benchmarks.py \
               --job "$job" \
+              --data-dir "/tmp/yt_subsets" \
               --out-csv "02-hadoop-spark/report/raw/${job}_results.csv"
           done
 
