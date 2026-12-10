@@ -1,0 +1,10 @@
+job,dataset,regions,size_mb,master,elapsed_s,returncode,status,summary
+job_2,input_1,"US, GB, DE",170.72,local[*],10.618,0,OK,3. Late Night with Seth Meyers: 475 | 4. TheEllenShow: 473 | 5. Jimmy Kimmel Live: 465
+job_2,input_1,"US, GB, DE",170.72,spark://localhost:7077,63.669,1,ERROR,26/12/10 16:38:51 INFO SparkContext: Successfully stopped SparkContext (Uptime: 61137 ms)
+job_2,input_1,"US, GB, DE",170.72,yarn,0.793,1,ERROR,at org.apache.spark.deploy.SparkSubmit.main(SparkSubmit.scala)
+job_2,input_2,"US, GB, DE, CA, FR, RU",353.59,local[*],7.434,0,OK,3. TheEllenShow: 660 | 4. The Tonight Show Starring Jimmy Fallon: 653 | 5. Jimmy Kimmel Live: 636
+job_2,input_2,"US, GB, DE, CA, FR, RU",353.59,spark://localhost:7077,63.516,1,ERROR,26/12/10 16:40:02 INFO SparkContext: Successfully stopped SparkContext (Uptime: 61055 ms)
+job_2,input_2,"US, GB, DE, CA, FR, RU",353.59,yarn,0.822,1,ERROR,at org.apache.spark.deploy.SparkSubmit.main(SparkSubmit.scala)
+job_2,input_3,Tutte (10 Regioni),514.16,local[*],8.461,0,OK,3. Late Night with Seth Meyers: 773 | 4. VikatanTV: 763 | 5. TheEllenShow: 743
+job_2,input_3,Tutte (10 Regioni),514.16,spark://localhost:7077,63.383,1,ERROR,26/12/10 16:41:15 INFO SparkContext: Successfully stopped SparkContext (Uptime: 60976 ms)
+job_2,input_3,Tutte (10 Regioni),514.16,yarn,0.820,1,ERROR,at org.apache.spark.deploy.SparkSubmit.main(SparkSubmit.scala)
