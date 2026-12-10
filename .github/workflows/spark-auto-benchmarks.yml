@@ -3,9 +3,9 @@ name: Spark Raw Benchmarks on Job Change
 on:
   push:
     paths:
-      - '02-hadoop-spark/src/job_1/**'
-      - '02-hadoop-spark/src/job_2/**'
-      - '02-hadoop-spark/src/job_3/**'
+      - '02-apache-spark/src/job_1/**'
+      - '02-apache-spark/src/job_2/**'
+      - '02-apache-spark/src/job_3/**'
   workflow_dispatch:
 
 permissions:
@@ -31,11 +31,11 @@ jobs:
         with:
           filters: |
             job_1:
-              - '02-hadoop-spark/src/job_1/**'
+              - '02-apache-spark/src/job_1/**'
             job_2:
-              - '02-hadoop-spark/src/job_2/**'
+              - '02-apache-spark/src/job_2/**'
             job_3:
-              - '02-hadoop-spark/src/job_3/**'
+              - '02-apache-spark/src/job_3/**'
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -79,7 +79,7 @@ jobs:
           # Dataset 3: tutte le 10 regioni (US, GB, DE, CA, FR, RU, MX, KR, JP, IN)
           cp /tmp/yt_raw/*videos.csv /tmp/yt_raw/*_category_id.json /tmp/yt_subsets/input_3/
 
-      # Qui in futuro potrai aggiungere l'avvio di HDFS/YARN o Spark Standalone e il caricare i subset su HDFS
+      # Qui in futuro potrai aggiungere l'avvio di HDFS/YARN o Spark Standalone e il caricamento dei subset su HDFS
 
       - name: Run raw benchmarks for modified jobs
         env:
@@ -99,10 +99,10 @@ jobs:
 
           for job in $JOBS_TO_RUN; do
             echo "Running benchmark for $job..."
-            python3 02-hadoop-spark/scripts/run_benchmarks.py \
+            python3 02-apache-spark/scripts/run_benchmarks.py \
               --job "$job" \
               --data-dir "/tmp/yt_subsets" \
-              --out-csv "02-hadoop-spark/report/raw/${job}_results.csv"
+              --out-csv "02-apache-spark/report/raw/${job}_results.csv"
           done
 
       - name: Commit raw benchmark results
@@ -110,7 +110,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           shopt -s nullglob
-          files=(02-hadoop-spark/report/raw/*.csv)
+          files=(02-apache-spark/report/raw/*.csv)
           if [ ${#files[@]} -gt 0 ]; then
             git add "${files[@]}"
             if ! git diff --staged --quiet; then
@@ -118,5 +118,5 @@ jobs:
               git push
             fi
           else
-            echo "Nessun file CSV presente in 02-hadoop-spark/report/raw/, commit saltato."
+            echo "Nessun file CSV presente in 02-apache-spark/report/raw/, commit saltato."
           fi
