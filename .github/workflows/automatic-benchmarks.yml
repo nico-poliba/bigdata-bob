@@ -1,0 +1,72 @@
+name: Spark Raw Benchmarks on Job Change
+
+on:
+  push:
+    paths:
+      - '02-hadoop-spark/src/job_1/**'
+      - '02-hadoop-spark/src/job_2/**'
+      - '02-hadoop-spark/src/job_3/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: spark-raw-bench-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  run-job-benchmarks:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Detect modified job folders
+        id: changes
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            job_1:
+              - '02-hadoop-spark/src/job_1/**'
+            job_2:
+              - '02-hadoop-spark/src/job_2/**'
+            job_3:
+              - '02-hadoop-spark/src/job_3/**'
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install pyspark
+
+      # Qui aggiungerai in seguito: cache/download dataset + avvio Spark/YARN se girano su runner
+
+      - name: Run raw benchmarks for modified jobs
+        run: |
+          JOBS_TO_RUN=""
+          [ "${{ steps.changes.outputs.job_1 }}" == "true" ] && JOBS_TO_RUN="$JOBS_TO_RUN job_1"
+          [ "${{ steps.changes.outputs.job_2 }}" == "true" ] && JOBS_TO_RUN="$JOBS_TO_RUN job_2"
+          [ "${{ steps.changes.outputs.job_3 }}" == "true" ] && JOBS_TO_RUN="$JOBS_TO_RUN job_3"
+
+          for job in $JOBS_TO_RUN; do
+            echo "Running benchmark for $job..."
+            python3 02-hadoop-spark/scripts/run_benchmarks.py \
+              --job "$job" \
+              --out-csv "02-hadoop-spark/report/raw/${job}_results.csv"
+          done
+
+      - name: Commit raw benchmark results
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add 02-hadoop-spark/report/raw/*.csv
+          if ! git diff --staged --quiet; then
+            git commit -m "chore(bench): update raw spark benchmarks [skip ci]"
+            git push
+          fi
