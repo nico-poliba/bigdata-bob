@@ -100,9 +100,12 @@ jobs:
           for job in $JOBS_TO_RUN; do
             echo "Running benchmark for $job..."
             python3 02-apache-spark/scripts/run_benchmarks.py \
-              --job "$job" \
-              --data-dir "/tmp/yt_subsets" \
-              --out-csv "02-apache-spark/report/raw/${job}_results.csv"
+            --job "$job" \
+            --data-dir "/tmp/yt_subsets" \
+            --out-csv "02-apache-spark/report/raw/${job}_results.csv" \
+            --inputs input_1 input_2 input_3 \
+            --modes local standalone yarn \
+            --allow-skip
           done
 
       - name: Commit raw benchmark results
