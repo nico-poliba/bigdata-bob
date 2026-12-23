@@ -2,9 +2,16 @@ import argparse
 import csv
 import os
 import shutil
+import socket
 import subprocess
 import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import urlparse
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+DATE_FORMAT = "%d/%m/%y"
+TIMESTAMP_FORMAT = "%d/%m/%y %H:%M:%S"
 
 DEFAULT_MODES = [
     ("local", "local[*]"),
@@ -15,6 +22,8 @@ DEFAULT_MODES = [
 DEFAULT_INPUTS = ["input_1", "input_2", "input_3"]
 
 FIELDNAMES = [
+    "run_date",
+    "run_timestamp",
     "job",
     "input_subset",
     "mode",
@@ -27,21 +36,77 @@ FIELDNAMES = [
 ]
 
 
-def is_mode_available(mode: str, master: str) -> tuple[bool, str]:
+def get_europe_rome_now() -> datetime:
+    try:
+        return datetime.now(ZoneInfo("Europe/Rome"))
+    except ZoneInfoNotFoundError:
+        utc_now = datetime.now(timezone.utc)
+        offset = timedelta(hours=2 if 3 <= utc_now.month <= 10 else 1)
+        return utc_now.astimezone(timezone(offset))
+
+
+def normalize_date_str(value: str | None) -> str:
+    if not value:
+        return ""
+    s = value.strip()
+    for fmt in (DATE_FORMAT, "%Y-%m-%d", "%d %m %y", "%d-%m-%Y"):
+        try:
+            return datetime.strptime(s, fmt).strftime(DATE_FORMAT)
+        except ValueError:
+            continue
+    return s
+
+
+def is_tcp_reachable(master_url: str, timeout_sec: float = 2.0) -> bool:
+    parsed = urlparse(master_url)
+    host = parsed.hostname
+    port = parsed.port
+    if not host or not port:
+        return False
+    try:
+        with socket.create_connection((host, port), timeout=timeout_sec):
+            return True
+    except OSError:
+        return False
+
+
+def is_mode_available(mode: str, master: str, check_standalone_tcp: bool = True) -> tuple[bool, str]:
     if shutil.which("spark-submit") is None:
         return False, "spark-submit not found in PATH"
+
     if mode == "yarn":
         hadoop_conf = os.environ.get("HADOOP_CONF_DIR") or os.environ.get("YARN_CONF_DIR")
         if not hadoop_conf or not Path(hadoop_conf).exists():
             return False, "HADOOP_CONF_DIR/YARN_CONF_DIR not configured"
+
+    if mode == "standalone" and check_standalone_tcp:
+        if not is_tcp_reachable(master):
+            return False, f"Spark Standalone master unreachable at {master}"
+
     return True, ""
 
 
 def load_existing_rows(csv_path: Path) -> list[dict]:
     if not csv_path.exists():
         return []
+    raw_text = csv_path.read_text(encoding="utf-8")
+    if not raw_text.strip():
+        return []
+
+    first_line = raw_text.splitlines()[0]
+    delimiter = "\t" if ("\t" in first_line and "," not in first_line) else ","
+
     with csv_path.open("r", newline="", encoding="utf-8") as f:
-        return list(csv.DictReader(f))
+        rows = list(csv.DictReader(f, delimiter=delimiter))
+
+    cleaned: list[dict] = []
+    for r in rows:
+        if not (r.get("input_subset") or "").strip():
+            continue
+        row = {k: (r.get(k) or "") for k in FIELDNAMES}
+        row["run_date"] = normalize_date_str(row.get("run_date"))
+        cleaned.append(row)
+    return cleaned
 
 
 def write_rows_atomic(csv_path: Path, rows: list[dict]) -> None:
@@ -55,57 +120,138 @@ def write_rows_atomic(csv_path: Path, rows: list[dict]) -> None:
     tmp_path.replace(csv_path)
 
 
-def run_one(repo_root: Path, job: str, input_path: Path, mode: str, master: str, log_dir: Path) -> dict:
+def extract_error_summary(stderr: str, max_len: int = 500) -> str:
+    lines = [ln.strip() for ln in stderr.splitlines() if ln.strip()]
+    if not lines:
+        return ""
+
+    error_lines = [
+        ln for ln in lines
+        if any(tok in ln for tok in ("ERROR", "Exception", "Caused by:", "FAILED", "Traceback"))
+    ]
+    chosen = error_lines[-5:] if error_lines else lines[-5:]
+    return " | ".join(chosen)[:max_len]
+
+
+def resolve_input_arg(mode: str, subset_name: str, data_dir: Path, yarn_data_dir: str | None) -> str:
+    if mode == "yarn" and yarn_data_dir:
+        base = yarn_data_dir.rstrip("/")
+        return f"{base}/{subset_name}"
+    return str(data_dir / subset_name)
+
+
+def build_spark_submit_cmd(
+    script_path: Path,
+    mode: str,
+    master: str,
+    input_arg: str,
+    yarn_deploy_mode: str,
+    yarn_queue: str | None,
+    yarn_num_executors: int | None,
+    yarn_executor_memory: str | None,
+    yarn_driver_memory: str | None,
+) -> list[str]:
+    cmd = ["spark-submit", "--master", master]
+
+    if mode == "yarn":
+        cmd.extend(["--deploy-mode", yarn_deploy_mode])
+        if yarn_queue:
+            cmd.extend(["--queue", yarn_queue])
+        if yarn_num_executors is not None:
+            cmd.extend(["--num-executors", str(yarn_num_executors)])
+        if yarn_executor_memory:
+            cmd.extend(["--executor-memory", yarn_executor_memory])
+        if yarn_driver_memory:
+            cmd.extend(["--driver-memory", yarn_driver_memory])
+
+    cmd.extend([str(script_path), "--input", input_arg])
+    return cmd
+
+
+def run_one(
+    repo_root: Path,
+    now_eu: datetime,
+    effective_date: str,
+    job: str,
+    subset_name: str,
+    input_arg: str,
+    mode: str,
+    master: str,
+    log_dir: Path,
+    check_standalone_tcp: bool,
+    yarn_deploy_mode: str,
+    yarn_queue: str | None,
+    yarn_num_executors: int | None,
+    yarn_executor_memory: str | None,
+    yarn_driver_memory: str | None,
+) -> dict:
+    run_timestamp = now_eu.strftime(TIMESTAMP_FORMAT)
+
     script_path = repo_root / "02-apache-spark" / "src" / job / "main.py"
     log_dir.mkdir(parents=True, exist_ok=True)
-    log_file = log_dir / f"{job}_{input_path.name}_{mode}.log"
+    log_file = log_dir / f"{job}_{subset_name}_{mode}.log"
+    rel_log = str(log_file.relative_to(repo_root)) if log_file.is_relative_to(repo_root) else str(log_file)
 
-    available, reason = is_mode_available(mode, master)
+    available, reason = is_mode_available(mode, master, check_standalone_tcp=check_standalone_tcp)
     if not available:
-        log_file.write_text(f"SKIPPED: {reason}\n", encoding="utf-8")
+        log_file.write_text(
+            f"TIMESTAMP: {run_timestamp}\nSKIPPED: {reason}\n",
+            encoding="utf-8",
+        )
         return {
+            "run_date": effective_date,
+            "run_timestamp": run_timestamp,
             "job": job,
-            "input_subset": input_path.name,
+            "input_subset": subset_name,
             "mode": mode,
             "master": master,
             "status": "SKIPPED",
             "duration_sec": "0.000",
             "return_code": "",
-            "log_file": str(log_file.relative_to(repo_root)),
+            "log_file": rel_log,
             "error_summary": reason,
         }
 
-    cmd = [
-        "spark-submit",
-        "--master",
-        master,
-        str(script_path),
-        "--input",
-        str(input_path),
-    ]
+    cmd = build_spark_submit_cmd(
+        script_path=script_path,
+        mode=mode,
+        master=master,
+        input_arg=input_arg,
+        yarn_deploy_mode=yarn_deploy_mode,
+        yarn_queue=yarn_queue,
+        yarn_num_executors=yarn_num_executors,
+        yarn_executor_memory=yarn_executor_memory,
+        yarn_driver_memory=yarn_driver_memory,
+    )
 
     t0 = time.perf_counter()
     proc = subprocess.run(cmd, capture_output=True, text=True)
     elapsed = time.perf_counter() - t0
 
     log_file.write_text(
-        f"CMD: {' '.join(cmd)}\nRC: {proc.returncode}\n\n--- STDOUT ---\n{proc.stdout}\n\n--- STDERR ---\n{proc.stderr}\n",
+        f"TIMESTAMP: {run_timestamp}\n"
+        f"INPUT: {input_arg}\n"
+        f"CMD: {' '.join(cmd)}\n"
+        f"RC: {proc.returncode}\n\n"
+        f"--- STDOUT ---\n{proc.stdout}\n\n"
+        f"--- STDERR ---\n{proc.stderr}\n",
         encoding="utf-8",
     )
 
-    stderr_lines = [ln.strip() for ln in proc.stderr.splitlines() if ln.strip()]
-    summary = " | ".join(stderr_lines[-5:]) if stderr_lines else ""
+    summary = "" if proc.returncode == 0 else extract_error_summary(proc.stderr)
 
     return {
+        "run_date": effective_date,
+        "run_timestamp": run_timestamp,
         "job": job,
-        "input_subset": input_path.name,
+        "input_subset": subset_name,
         "mode": mode,
         "master": master,
         "status": "OK" if proc.returncode == 0 else "ERROR",
         "duration_sec": f"{elapsed:.3f}",
         "return_code": str(proc.returncode),
-        "log_file": str(log_file.relative_to(repo_root)),
-        "error_summary": "" if proc.returncode == 0 else summary[:500],
+        "log_file": rel_log,
+        "error_summary": summary,
     }
 
 
@@ -115,9 +261,46 @@ def main() -> None:
     parser.add_argument("--data-dir", required=True)
     parser.add_argument("--out-csv", required=True)
     parser.add_argument("--inputs", nargs="+", default=DEFAULT_INPUTS)
-    parser.add_argument("--modes", nargs="+", choices=["local", "standalone", "yarn"], default=["local", "standalone", "yarn"])
-    parser.add_argument("--allow-skip", action="store_true", help="Segna SKIPPED invece di ERROR quando modalità non configurata")
+    parser.add_argument(
+        "--modes",
+        nargs="+",
+        choices=["local", "standalone", "yarn"],
+        default=["local", "standalone", "yarn"],
+    )
+    parser.add_argument(
+        "--allow-skip",
+        action="store_true",
+        help="Segna SKIPPED invece di ERROR quando una modalità non è disponibile/configurata",
+    )
+    parser.add_argument(
+        "--no-standalone-check",
+        action="store_true",
+        help="Disabilita il controllo TCP preventivo su spark://localhost:7077",
+    )
+    parser.add_argument(
+        "--yarn-data-dir",
+        default=os.environ.get("HDFS_DATA_DIR"),
+        help="Directory base su HDFS per la modalità yarn (es. hdfs:///user/spark/yt_subsets)",
+    )
+    parser.add_argument("--yarn-deploy-mode", choices=["client", "cluster"], default="client")
+    parser.add_argument("--yarn-queue", default=os.environ.get("YARN_QUEUE"))
+    parser.add_argument("--yarn-num-executors", type=int, default=None)
+    parser.add_argument("--yarn-executor-memory", default=None)
+    parser.add_argument("--yarn-driver-memory", default=None)
+    parser.add_argument(
+        "--run-date",
+        default=None,
+        help="Override data esecuzione gg/mm/yy (default: Europe/Rome)",
+    )
+    parser.add_argument(
+        "--keep-history",
+        action="store_true",
+        help="Mantiene anche righe di run_date diverse invece di sostituire per (job, input_subset, mode)",
+    )
     args = parser.parse_args()
+
+    now_eu = get_europe_rome_now()
+    effective_date = normalize_date_str(args.run_date) if args.run_date else now_eu.strftime(DATE_FORMAT)
 
     repo_root = Path(__file__).resolve().parents[2]
     data_dir = Path(args.data_dir)
@@ -125,15 +308,34 @@ def main() -> None:
     log_dir = out_csv.parent / "logs"
 
     mode_map = dict(DEFAULT_MODES)
-    new_rows = []
-    keys_to_replace = set()
+    new_rows: list[dict] = []
+    keys_to_replace: set[tuple] = set()
 
-    for inp in args.inputs:
-        input_path = data_dir / inp
+    for subset_name in args.inputs:
         for mode in args.modes:
             master = mode_map[mode]
-            keys_to_replace.add((args.job, inp, mode))
-            row = run_one(repo_root, args.job, input_path, mode, master, log_dir)
+            current_input_arg = resolve_input_arg(mode, subset_name, data_dir, args.yarn_data_dir)
+            key = (effective_date, args.job, subset_name, mode) if args.keep_history else (args.job, subset_name, mode)
+            keys_to_replace.add(key)
+
+            row_now = get_europe_rome_now()
+            row = run_one(
+                repo_root=repo_root,
+                now_eu=row_now,
+                effective_date=effective_date,
+                job=args.job,
+                subset_name=subset_name,
+                input_arg=current_input_arg,
+                mode=mode,
+                master=master,
+                log_dir=log_dir,
+                check_standalone_tcp=not args.no_standalone_check,
+                yarn_deploy_mode=args.yarn_deploy_mode,
+                yarn_queue=args.yarn_queue,
+                yarn_num_executors=args.yarn_num_executors,
+                yarn_executor_memory=args.yarn_executor_memory,
+                yarn_driver_memory=args.yarn_driver_memory,
+            )
             if row["status"] == "SKIPPED" and not args.allow_skip:
                 row["status"] = "ERROR"
             new_rows.append(row)
@@ -141,7 +343,11 @@ def main() -> None:
     existing = load_existing_rows(out_csv)
     kept = [
         r for r in existing
-        if (r.get("job"), r.get("input_subset"), r.get("mode")) not in keys_to_replace
+        if (
+            (normalize_date_str(r.get("run_date")), r.get("job"), r.get("input_subset"), r.get("mode"))
+            if args.keep_history
+            else (r.get("job"), r.get("input_subset"), r.get("mode"))
+        ) not in keys_to_replace
     ]
     write_rows_atomic(out_csv, kept + new_rows)
 
