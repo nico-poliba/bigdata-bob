@@ -147,11 +147,12 @@ jobs:
           </configuration>
           EOF
 
-          cat <<'EOF' >> "$HADOOP_CONF_DIR/hadoop-env.sh"
-          export JAVA_HOME="${JAVA_HOME:-$(dirname $(dirname $(readlink -f $(which java))))}"
-          export HADOOP_NODEMANAGER_NICENESS=""
-          export YARN_NODEMANAGER_OPTS="${YARN_NODEMANAGER_OPTS} -Dyarn.nodemanager.container-executor.class=org.apache.hadoop.yarn.server.nodemanager.DefaultContainerExecutor"
-          renice() { return 0; }
+          cat <<EOF > "$HADOOP_CONF_DIR/hadoop-env.sh"
+          export JAVA_HOME="${JAVA_HOME}"
+          export HADOOP_LOG_DIR="$HADOOP_HOME/logs"
+          export YARN_LOG_DIR="$HADOOP_HOME/logs"
+          export HADOOP_NICENESS=""
+          export YARN_NICENESS=""
           EOF
 
           if [ ! -f "$HOME/.ssh/id_rsa" ]; then
@@ -170,6 +171,13 @@ jobs:
           export YARN_NODEMANAGER_USER="$(id -un)"
 
           hdfs namenode -format -force -nonInteractive
+
+          dump_logs() {
+            echo "=== HADOOP / YARN LOGS ==="
+            tail -n 80 "$HADOOP_HOME/logs/"*.out "$HADOOP_HOME/logs/"*.log 2>/dev/null || true
+          }
+          trap dump_logs ERR
+
           "$HADOOP_HOME/sbin/start-dfs.sh"
           "$HADOOP_HOME/sbin/start-yarn.sh"
 
