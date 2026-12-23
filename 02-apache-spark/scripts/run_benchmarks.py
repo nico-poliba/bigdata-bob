@@ -4,6 +4,7 @@ import os
 import shutil
 import socket
 import subprocess
+import sys
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -120,16 +121,27 @@ def write_rows_atomic(csv_path: Path, rows: list[dict]) -> None:
     tmp_path.replace(csv_path)
 
 
-def extract_error_summary(stderr: str, max_len: int = 500) -> str:
-    lines = [ln.strip() for ln in stderr.splitlines() if ln.strip()]
+def extract_error_summary(stderr: str, stdout: str = "", max_len: int = 500) -> str:
+    combined = (stderr or "") + "\n" + (stdout or "")
+    lines = [ln.strip() for ln in combined.splitlines() if ln.strip()]
     if not lines:
         return ""
 
-    error_lines = [
+    # Esclude righe di log INFO/WARN/DEBUG e il warning jdk.incubator.vector
+    meaningful = [
         ln for ln in lines
-        if any(tok in ln for tok in ("ERROR", "Exception", "Caused by:", "FAILED", "Traceback"))
+        if " INFO " not in ln
+        and "WARN " not in ln
+        and "DEBUG " not in ln
+        and "jdk.incubator.vector" not in ln
     ]
-    chosen = error_lines[-5:] if error_lines else lines[-5:]
+    pool = meaningful if meaningful else lines
+
+    error_lines = [
+        ln for ln in pool
+        if any(tok in ln for tok in ("ERROR", "Exception", "Caused by:", "FAILED", "Traceback", "Error:"))
+    ]
+    chosen = error_lines[-5:] if error_lines else pool[-5:]
     return " | ".join(chosen)[:max_len]
 
 
@@ -198,6 +210,7 @@ def run_one(
             f"TIMESTAMP: {run_timestamp}\nSKIPPED: {reason}\n",
             encoding="utf-8",
         )
+        print(f"[{job} | {subset_name} | {mode}] SKIPPED: {reason}", flush=True)
         return {
             "run_date": effective_date,
             "run_timestamp": run_timestamp,
@@ -227,6 +240,7 @@ def run_one(
     env = os.environ.copy()
     env.setdefault("TZ", "Europe/Rome")
 
+    print(f"[{job} | {subset_name} | {mode}] START: {' '.join(cmd)}", flush=True)
     t0 = time.perf_counter()
     proc = subprocess.run(cmd, capture_output=True, text=True, env=env)
     elapsed = time.perf_counter() - t0
@@ -241,7 +255,11 @@ def run_one(
         encoding="utf-8",
     )
 
-    summary = "" if proc.returncode == 0 else extract_error_summary(proc.stderr)
+    summary = "" if proc.returncode == 0 else extract_error_summary(proc.stderr, proc.stdout)
+    status = "OK" if proc.returncode == 0 else "ERROR"
+    print(f"[{job} | {subset_name} | {mode}] {status} in {elapsed:.3f}s (rc={proc.returncode})", flush=True)
+    if proc.returncode != 0 and summary:
+        print(f"  ERROR SUMMARY: {summary}", flush=True)
 
     return {
         "run_date": effective_date,
@@ -250,7 +268,7 @@ def run_one(
         "input_subset": subset_name,
         "mode": mode,
         "master": master,
-        "status": "OK" if proc.returncode == 0 else "ERROR",
+        "status": status,
         "duration_sec": f"{elapsed:.3f}",
         "return_code": str(proc.returncode),
         "log_file": rel_log,
@@ -274,6 +292,11 @@ def main() -> None:
         "--allow-skip",
         action="store_true",
         help="Segna SKIPPED invece di ERROR quando una modalità non è disponibile/configurata",
+    )
+    parser.add_argument(
+        "--fail-on-error",
+        action="store_true",
+        help="Esce con codice 1 se almeno un benchmark termina con ERROR o SKIPPED non consentito",
     )
     parser.add_argument(
         "--no-standalone-check",
@@ -353,6 +376,11 @@ def main() -> None:
         ) not in keys_to_replace
     ]
     write_rows_atomic(out_csv, kept + new_rows)
+
+    failed = [r for r in new_rows if r["status"] != "OK"]
+    if args.fail_on_error and failed:
+        print(f"Benchmark completato con {len(failed)} esecuzioni non riuscite.", file=sys.stderr)
+        sys.exit(1)
 
 
 if __name__ == "__main__":
