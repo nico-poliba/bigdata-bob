@@ -18,6 +18,14 @@ on:
         required: false
         default: 'local standalone yarn'
         type: string
+      setup_yarn_local:
+        description: 'Tenta installazione/avvio Hadoop+YARN locale sul runner (sperimentale)'
+        required: false
+        default: 'false'
+        type: choice
+        options:
+          - 'false'
+          - 'true'
 
 permissions:
   contents: write
@@ -31,11 +39,14 @@ jobs:
     runs-on: ubuntu-latest
 
     env:
-      HADOOP_CONF_DIR: /etc/hadoop/conf
-      YARN_CONF_DIR: /etc/hadoop/conf
-      SPARK_CONF_DIR: /etc/spark/conf
-      HDFS_DATA_DIR: hdfs:///user/spark/yt_subsets
       TZ: Europe/Rome
+      SPARK_HOME: /opt/spark
+      HADOOP_HOME: /opt/hadoop
+      HADOOP_CONF_DIR: /opt/hadoop/etc/hadoop
+      YARN_CONF_DIR: /opt/hadoop/etc/hadoop
+      SPARK_CONF_DIR: /opt/spark/conf
+      HDFS_DATA_DIR: hdfs://localhost:9000/user/spark/yt_subsets
+      SPARK_MASTER_URL: spark://localhost:7077
 
     steps:
       - name: Checkout repository
@@ -55,6 +66,12 @@ jobs:
             job_3:
               - '02-apache-spark/src/job_3/**'
 
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
@@ -64,7 +81,75 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install pyspark six kaggle
-          python -c "import six; print('six ok:', six.__file__)"
+          python -c "import six, pyspark; print('six:', six.__file__, 'pyspark:', pyspark.__version__)"
+
+      - name: Setup and start Spark Standalone cluster
+        run: |
+          set -e
+          PYSPARK_VER=$(python -c "import pyspark; print(pyspark.__version__)")
+          HADOOP_TAG="hadoop3"
+          SPARK_TGZ="spark-${PYSPARK_VER}-bin-${HADOOP_TAG}.tgz"
+          SPARK_URL="https://archive.apache.org/dist/spark/spark-${PYSPARK_VER}/${SPARK_TGZ}"
+
+          if [ ! -x "$SPARK_HOME/sbin/start-master.sh" ]; then
+            echo "Installing Apache Spark ${PYSPARK_VER} in ${SPARK_HOME}..."
+            sudo mkdir -p "$SPARK_HOME"
+            curl -fsSL "$SPARK_URL" -o /tmp/spark.tgz
+            sudo tar -xzf /tmp/spark.tgz --strip-components=1 -C "$SPARK_HOME"
+            rm -f /tmp/spark.tgz
+          fi
+
+          export PATH="$SPARK_HOME/bin:$SPARK_HOME/sbin:$PATH"
+          export SPARK_MASTER_HOST=localhost
+          export SPARK_LOCAL_IP=127.0.0.1
+
+          "$SPARK_HOME/sbin/start-master.sh" -h localhost -p 7077
+          "$SPARK_HOME/sbin/start-worker.sh" "$SPARK_MASTER_URL"
+          sleep 3
+
+      - name: Setup and start Hadoop/YARN (optional on runner)
+        if: inputs.setup_yarn_local == 'true'
+        run: |
+          set -e
+          HADOOP_VER="3.3.6"
+          HADOOP_URL="https://archive.apache.org/dist/hadoop/common/hadoop-${HADOOP_VER}/hadoop-${HADOOP_VER}.tar.gz"
+
+          if [ ! -x "$HADOOP_HOME/bin/hdfs" ]; then
+            echo "Installing Hadoop ${HADOOP_VER} in ${HADOOP_HOME}..."
+            sudo mkdir -p "$HADOOP_HOME"
+            curl -fsSL "$HADOOP_URL" -o /tmp/hadoop.tgz
+            sudo tar -xzf /tmp/hadoop.tgz --strip-components=1 -C "$HADOOP_HOME"
+            rm -f /tmp/hadoop.tgz
+          fi
+
+          cat <<EOF > "$HADOOP_CONF_DIR/core-site.xml"
+          <configuration>
+            <property><name>fs.defaultFS</name><value>hdfs://localhost:9000</value></property>
+          </configuration>
+          EOF
+
+          cat <<EOF > "$HADOOP_CONF_DIR/hdfs-site.xml"
+          <configuration>
+            <property><name>dfs.replication</name><value>1</value></property>
+          </configuration>
+          EOF
+
+          cat <<EOF > "$HADOOP_CONF_DIR/yarn-site.xml"
+          <configuration>
+            <property><name>yarn.nodemanager.aux-services</name><value>mapreduce_shuffle</value></property>
+            <property><name>yarn.resourcemanager.hostname</name><value>localhost</value></property>
+          </configuration>
+          EOF
+
+          export PATH="$HADOOP_HOME/bin:$HADOOP_HOME/sbin:$PATH"
+          export HDFS_NAMENODE_USER=root
+          export HDFS_DATANODE_USER=root
+          export YARN_RESOURCEMANAGER_USER=root
+          export YARN_NODEMANAGER_USER=root
+
+          hdfs namenode -format -force -nonInteractive
+          "$HADOOP_HOME/sbin/start-dfs.sh"
+          "$HADOOP_HOME/sbin/start-yarn.sh"
 
       - name: Cache raw YouTube dataset
         id: cache-kaggle
@@ -85,27 +170,25 @@ jobs:
       - name: Prepare input_1, input_2, input_3 subsets
         run: |
           mkdir -p /tmp/yt_subsets/input_1 /tmp/yt_subsets/input_2 /tmp/yt_subsets/input_3
-          # Dataset 1: US, GB, DE
           cp /tmp/yt_raw/USvideos.csv /tmp/yt_raw/GBvideos.csv /tmp/yt_raw/DEvideos.csv \
              /tmp/yt_raw/US_category_id.json /tmp/yt_raw/GB_category_id.json /tmp/yt_raw/DE_category_id.json \
              /tmp/yt_subsets/input_1/
-          # Dataset 2: US, GB, DE, CA, FR, RU
           cp /tmp/yt_raw/USvideos.csv /tmp/yt_raw/GBvideos.csv /tmp/yt_raw/DEvideos.csv \
              /tmp/yt_raw/CAvideos.csv /tmp/yt_raw/FRvideos.csv /tmp/yt_raw/RUvideos.csv \
              /tmp/yt_raw/US_category_id.json /tmp/yt_raw/GB_category_id.json /tmp/yt_raw/DE_category_id.json \
              /tmp/yt_raw/CA_category_id.json /tmp/yt_raw/FR_category_id.json /tmp/yt_raw/RU_category_id.json \
              /tmp/yt_subsets/input_2/
-          # Dataset 3: tutte le 10 regioni (US, GB, DE, CA, FR, RU, MX, KR, JP, IN)
           cp /tmp/yt_raw/*videos.csv /tmp/yt_raw/*_category_id.json /tmp/yt_subsets/input_3/
 
       - name: Stage subsets to HDFS (if YARN/HDFS is configured)
         run: |
-          if [ -d "$HADOOP_CONF_DIR" ] && command -v hdfs >/dev/null 2>&1; then
+          export PATH="$HADOOP_HOME/bin:$SPARK_HOME/bin:$PATH"
+          if [ -d "$HADOOP_CONF_DIR" ] && command -v hdfs >/dev/null 2>&1 && hdfs dfs -ls / >/dev/null 2>&1; then
             echo "Staging subsets to HDFS..."
             hdfs dfs -mkdir -p /user/spark/yt_subsets
             hdfs dfs -put -f /tmp/yt_subsets/* /user/spark/yt_subsets/
           else
-            echo "HDFS/YARN non configurato su questo runner: salto upload HDFS."
+            echo "HDFS/YARN non attivo su questo runner: salto upload HDFS."
           fi
 
       - name: Run raw benchmarks for modified jobs
@@ -117,6 +200,7 @@ jobs:
           JOB_2_CHANGED: ${{ steps.changes.outputs.job_2 }}
           JOB_3_CHANGED: ${{ steps.changes.outputs.job_3 }}
         run: |
+          export PATH="$SPARK_HOME/bin:$HADOOP_HOME/bin:$PATH"
           JOBS_TO_RUN=""
           if [ "$EVENT_NAME" == "workflow_dispatch" ]; then
             JOBS_TO_RUN="${INPUT_JOBS:-job_2}"
@@ -126,7 +210,7 @@ jobs:
             [ "$JOB_3_CHANGED" == "true" ] && JOBS_TO_RUN="$JOBS_TO_RUN job_3"
           fi
 
-          MODES_TO_RUN="${INPUT_MODES:-local standalone yarn}"
+          MODES_TO_RUN=$(echo "${INPUT_MODES:-local standalone yarn}" | tr -s ' ')
 
           for job in $JOBS_TO_RUN; do
             echo "Running benchmark for $job (modes: $MODES_TO_RUN)..."
@@ -139,6 +223,16 @@ jobs:
               --yarn-data-dir "$HDFS_DATA_DIR" \
               --allow-skip
           done
+
+      - name: Stop Spark and Hadoop/YARN services
+        if: always()
+        run: |
+          [ -x "$SPARK_HOME/sbin/stop-worker.sh" ] && "$SPARK_HOME/sbin/stop-worker.sh" || true
+          [ -x "$SPARK_HOME/sbin/stop-master.sh" ] && "$SPARK_HOME/sbin/stop-master.sh" || true
+          if [ -x "$HADOOP_HOME/sbin/stop-yarn.sh" ] && [ -d "$HADOOP_CONF_DIR" ]; then
+            HADOOP_CONF_DIR="$HADOOP_CONF_DIR" "$HADOOP_HOME/sbin/stop-yarn.sh" || true
+            HADOOP_CONF_DIR="$HADOOP_CONF_DIR" "$HADOOP_HOME/sbin/stop-dfs.sh" || true
+          fi
 
       - name: Commit raw benchmark results
         run: |

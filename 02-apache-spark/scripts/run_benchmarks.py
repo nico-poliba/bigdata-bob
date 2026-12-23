@@ -15,7 +15,7 @@ TIMESTAMP_FORMAT = "%d/%m/%y %H:%M:%S"
 
 DEFAULT_MODES = [
     ("local", "local[*]"),
-    ("standalone", "spark://localhost:7077"),
+    ("standalone", os.environ.get("SPARK_MASTER_URL", "spark://localhost:7077")),
     ("yarn", "yarn"),
 ]
 
@@ -224,8 +224,11 @@ def run_one(
         yarn_driver_memory=yarn_driver_memory,
     )
 
+    env = os.environ.copy()
+    env.setdefault("TZ", "Europe/Rome")
+
     t0 = time.perf_counter()
-    proc = subprocess.run(cmd, capture_output=True, text=True)
+    proc = subprocess.run(cmd, capture_output=True, text=True, env=env)
     elapsed = time.perf_counter() - t0
 
     log_file.write_text(
@@ -275,12 +278,12 @@ def main() -> None:
     parser.add_argument(
         "--no-standalone-check",
         action="store_true",
-        help="Disabilita il controllo TCP preventivo su spark://localhost:7077",
+        help="Disabilita il controllo TCP preventivo sul master Standalone",
     )
     parser.add_argument(
         "--yarn-data-dir",
         default=os.environ.get("HDFS_DATA_DIR"),
-        help="Directory base su HDFS per la modalità yarn (es. hdfs:///user/spark/yt_subsets)",
+        help="Directory base su HDFS per la modalità yarn (es. hdfs://localhost:9000/user/spark/yt_subsets)",
     )
     parser.add_argument("--yarn-deploy-mode", choices=["client", "cluster"], default="client")
     parser.add_argument("--yarn-queue", default=os.environ.get("YARN_QUEUE"))
