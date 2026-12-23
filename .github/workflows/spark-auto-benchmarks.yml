@@ -16,12 +16,12 @@ on:
       modes:
         description: 'Modalità da eseguire (spaziate: local standalone yarn)'
         required: false
-        default: 'local standalone yarn'
+        default: 'local standalone'
         type: string
       setup_yarn_local:
         description: 'Installazione/avvio Hadoop+YARN locale sul runner'
         required: false
-        default: 'true'
+        default: 'false'
         type: choice
         options:
           - 'true'
@@ -109,7 +109,7 @@ jobs:
           sleep 3
 
       - name: Setup and start Hadoop/YARN
-        if: github.event_name == 'push' || inputs.setup_yarn_local == 'true'
+        if: github.event_name == 'workflow_dispatch' && inputs.setup_yarn_local == 'true'
         run: |
           set -e
           HADOOP_VER="3.3.6"
@@ -186,7 +186,7 @@ jobs:
           "$HADOOP_HOME/sbin/start-yarn.sh"
 
       - name: Verify Hadoop/YARN daemons and wait for HDFS
-        if: github.event_name == 'push' || inputs.setup_yarn_local == 'true'
+        if: github.event_name == 'workflow_dispatch' && inputs.setup_yarn_local == 'true'
         run: |
           export PATH="$HADOOP_HOME/bin:$HADOOP_HOME/sbin:$PATH"
           export HADOOP_CONF_DIR="$HADOOP_HOME/etc/hadoop"
@@ -263,7 +263,7 @@ jobs:
             [ "$JOB_3_CHANGED" == "true" ] && JOBS_TO_RUN="$JOBS_TO_RUN job_3"
           fi
 
-          MODES_TO_RUN=$(echo "${INPUT_MODES:-local standalone yarn}" | tr -s ' ')
+          MODES_TO_RUN=$(echo "${INPUT_MODES:-local standalone}" | tr -s ' ')
 
           for job in $JOBS_TO_RUN; do
             echo "Running benchmark for $job (modes: $MODES_TO_RUN)..."

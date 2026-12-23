@@ -127,7 +127,6 @@ def extract_error_summary(stderr: str, stdout: str = "", max_len: int = 500) -> 
     if not lines:
         return ""
 
-    # Esclude righe di log INFO/WARN/DEBUG e il warning jdk.incubator.vector
     meaningful = [
         ln for ln in lines
         if " INFO " not in ln
@@ -152,6 +151,17 @@ def resolve_input_arg(mode: str, subset_name: str, data_dir: Path, yarn_data_dir
     return str(data_dir / subset_name)
 
 
+def build_subprocess_env(mode: str) -> dict[str, str]:
+    env = os.environ.copy()
+    env.setdefault("TZ", "Europe/Rome")
+    # Per local e standalone evitiamo che core-site.xml (fs.defaultFS=hdfs://...)
+    # forzi Spark a cercare i file locali su HDFS.
+    if mode in ("local", "standalone"):
+        env.pop("HADOOP_CONF_DIR", None)
+        env.pop("YARN_CONF_DIR", None)
+    return env
+
+
 def build_spark_submit_cmd(
     script_path: Path,
     mode: str,
@@ -162,8 +172,12 @@ def build_spark_submit_cmd(
     yarn_num_executors: int | None,
     yarn_executor_memory: str | None,
     yarn_driver_memory: str | None,
+    isolate_local_fs: bool,
 ) -> list[str]:
     cmd = ["spark-submit", "--master", master]
+
+    if mode in ("local", "standalone") and isolate_local_fs:
+        cmd.extend(["--conf", "spark.hadoop.fs.defaultFS=file:///"])
 
     if mode == "yarn":
         cmd.extend(["--deploy-mode", yarn_deploy_mode])
@@ -196,6 +210,7 @@ def run_one(
     yarn_num_executors: int | None,
     yarn_executor_memory: str | None,
     yarn_driver_memory: str | None,
+    isolate_local_fs: bool,
 ) -> dict:
     run_timestamp = now_eu.strftime(TIMESTAMP_FORMAT)
 
@@ -235,10 +250,9 @@ def run_one(
         yarn_num_executors=yarn_num_executors,
         yarn_executor_memory=yarn_executor_memory,
         yarn_driver_memory=yarn_driver_memory,
+        isolate_local_fs=isolate_local_fs,
     )
-
-    env = os.environ.copy()
-    env.setdefault("TZ", "Europe/Rome")
+    env = build_subprocess_env(mode)
 
     print(f"[{job} | {subset_name} | {mode}] START: {' '.join(cmd)}", flush=True)
     t0 = time.perf_counter()
@@ -304,6 +318,11 @@ def main() -> None:
         help="Disabilita il controllo TCP preventivo sul master Standalone",
     )
     parser.add_argument(
+        "--no-isolate-local-fs",
+        action="store_true",
+        help="Non rimuove HADOOP_CONF_DIR/YARN_CONF_DIR né forza fs.defaultFS=file:/// su local/standalone",
+    )
+    parser.add_argument(
         "--yarn-data-dir",
         default=os.environ.get("HDFS_DATA_DIR"),
         help="Directory base su HDFS per la modalità yarn (es. hdfs://localhost:9000/user/spark/yt_subsets)",
@@ -361,6 +380,7 @@ def main() -> None:
                 yarn_num_executors=args.yarn_num_executors,
                 yarn_executor_memory=args.yarn_executor_memory,
                 yarn_driver_memory=args.yarn_driver_memory,
+                isolate_local_fs=not args.no_isolate_local_fs,
             )
             if row["status"] == "SKIPPED" and not args.allow_skip:
                 row["status"] = "ERROR"
