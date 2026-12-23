@@ -1,19 +1,10 @@
-job,input_subset,mode,master,status,duration_sec,return_code,log_file,error_summary
-job_2,,,local[*],OK,,,,
-job_2,,,spark://localhost:7077,ERROR,,,,
-job_2,,,yarn,ERROR,,,,
-job_2,,,local[*],OK,,,,
-job_2,,,spark://localhost:7077,ERROR,,,,
-job_2,,,yarn,ERROR,,,,
-job_2,,,local[*],OK,,,,
-job_2,,,spark://localhost:7077,ERROR,,,,
-job_2,,,yarn,ERROR,,,,
-job_2,input_1,local,local[*],OK,17.704,0,02-apache-spark/report/raw/logs/job_2_input_1_local.log,
-job_2,input_1,standalone,spark://localhost:7077,ERROR,65.428,1,02-apache-spark/report/raw/logs/job_2_input_1_standalone.log,26/12/22 15:21:02 INFO MemoryStore: MemoryStore cleared | 26/12/22 15:21:02 INFO BlockManager: BlockManager stopped | 26/12/22 15:21:02 INFO BlockManagerMaster: BlockManagerMaster stopped | 26/12/22 15:21:02 INFO OutputCommitCoordinator$OutputCommitCoordinatorEndpoint: OutputCommitCoordinator stopped! | 26/12/22 15:21:02 INFO SparkContext: Successfully stopped SparkContext (Uptime: 61551 ms)
-job_2,input_1,yarn,yarn,SKIPPED,0.000,,02-apache-spark/report/raw/logs/job_2_input_1_yarn.log,HADOOP_CONF_DIR/YARN_CONF_DIR not configured
-job_2,input_2,local,local[*],OK,12.221,0,02-apache-spark/report/raw/logs/job_2_input_2_local.log,
-job_2,input_2,standalone,spark://localhost:7077,ERROR,65.453,1,02-apache-spark/report/raw/logs/job_2_input_2_standalone.log,26/12/22 15:22:20 INFO MemoryStore: MemoryStore cleared | 26/12/22 15:22:20 INFO BlockManager: BlockManager stopped | 26/12/22 15:22:20 INFO BlockManagerMaster: BlockManagerMaster stopped | 26/12/22 15:22:20 INFO OutputCommitCoordinator$OutputCommitCoordinatorEndpoint: OutputCommitCoordinator stopped! | 26/12/22 15:22:20 INFO SparkContext: Successfully stopped SparkContext (Uptime: 61613 ms)
-job_2,input_2,yarn,yarn,SKIPPED,0.000,,02-apache-spark/report/raw/logs/job_2_input_2_yarn.log,HADOOP_CONF_DIR/YARN_CONF_DIR not configured
-job_2,input_3,local,local[*],OK,13.291,0,02-apache-spark/report/raw/logs/job_2_input_3_local.log,
-job_2,input_3,standalone,spark://localhost:7077,ERROR,65.617,1,02-apache-spark/report/raw/logs/job_2_input_3_standalone.log,26/12/22 15:23:39 INFO MemoryStore: MemoryStore cleared | 26/12/22 15:23:39 INFO BlockManager: BlockManager stopped | 26/12/22 15:23:39 INFO BlockManagerMaster: BlockManagerMaster stopped | 26/12/22 15:23:39 INFO OutputCommitCoordinator$OutputCommitCoordinatorEndpoint: OutputCommitCoordinator stopped! | 26/12/22 15:23:39 INFO SparkContext: Successfully stopped SparkContext (Uptime: 61611 ms)
-job_2,input_3,yarn,yarn,SKIPPED,0.000,,02-apache-spark/report/raw/logs/job_2_input_3_yarn.log,HADOOP_CONF_DIR/YARN_CONF_DIR not configured
+run_date,run_timestamp,job,input_subset,mode,master,status,duration_sec,return_code,log_file,error_summary
+23/12/26,23/12/26 18:20:29,job_2,input_1,local,local[*],OK,18.342,0,02-apache-spark/report/raw/logs/job_2_input_1_local.log,
+23/12/26,23/12/26 18:20:47,job_2,input_1,standalone,spark://localhost:7077,SKIPPED,0.000,,02-apache-spark/report/raw/logs/job_2_input_1_standalone.log,Spark Standalone master unreachable at spark://localhost:7077
+23/12/26,23/12/26 18:20:47,job_2,input_1,yarn,yarn,SKIPPED,0.000,,02-apache-spark/report/raw/logs/job_2_input_1_yarn.log,HADOOP_CONF_DIR/YARN_CONF_DIR not configured
+23/12/26,23/12/26 18:20:47,job_2,input_2,local,local[*],OK,12.393,0,02-apache-spark/report/raw/logs/job_2_input_2_local.log,
+23/12/26,23/12/26 18:21:00,job_2,input_2,standalone,spark://localhost:7077,SKIPPED,0.000,,02-apache-spark/report/raw/logs/job_2_input_2_standalone.log,Spark Standalone master unreachable at spark://localhost:7077
+23/12/26,23/12/26 18:21:00,job_2,input_2,yarn,yarn,SKIPPED,0.000,,02-apache-spark/report/raw/logs/job_2_input_2_yarn.log,HADOOP_CONF_DIR/YARN_CONF_DIR not configured
+23/12/26,23/12/26 18:21:00,job_2,input_3,local,local[*],OK,12.757,0,02-apache-spark/report/raw/logs/job_2_input_3_local.log,
+23/12/26,23/12/26 18:21:12,job_2,input_3,standalone,spark://localhost:7077,SKIPPED,0.000,,02-apache-spark/report/raw/logs/job_2_input_3_standalone.log,Spark Standalone master unreachable at spark://localhost:7077
+23/12/26,23/12/26 18:21:12,job_2,input_3,yarn,yarn,SKIPPED,0.000,,02-apache-spark/report/raw/logs/job_2_input_3_yarn.log,HADOOP_CONF_DIR/YARN_CONF_DIR not configured
