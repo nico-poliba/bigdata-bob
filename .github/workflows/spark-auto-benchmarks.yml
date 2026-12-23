@@ -291,4 +291,3 @@ jobs:
           else
             echo "Nessun file CSV presente in 02-apache-spark/report/raw/, commit saltato."
           fi
-```[cite: 8, 9, 11, 12]
