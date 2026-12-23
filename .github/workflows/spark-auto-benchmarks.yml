@@ -19,13 +19,13 @@ on:
         default: 'local standalone yarn'
         type: string
       setup_yarn_local:
-        description: 'Tenta installazione/avvio Hadoop+YARN locale sul runner (sperimentale)'
+        description: 'Installazione/avvio Hadoop+YARN locale sul runner'
         required: false
-        default: 'false'
+        default: 'true'
         type: choice
         options:
-          - 'false'
           - 'true'
+          - 'false'
 
 permissions:
   contents: write
@@ -43,6 +43,7 @@ jobs:
       SPARK_HOME: /opt/spark
       HADOOP_HOME: /opt/hadoop
       HADOOP_CONF_DIR: /opt/hadoop/etc/hadoop
+      YARN_CONF_DIR: /opt/hadoop/etc/hadoop
       SPARK_CONF_DIR: /opt/spark/conf
       HDFS_DATA_DIR: hdfs://localhost:9000/user/spark/yt_subsets
       SPARK_MASTER_URL: spark://localhost:7077
@@ -107,8 +108,8 @@ jobs:
           "$SPARK_HOME/sbin/start-worker.sh" "$SPARK_MASTER_URL"
           sleep 3
 
-      - name: Setup and start Hadoop/YARN (optional on runner)
-        if: inputs.setup_yarn_local == 'true'
+      - name: Setup and start Hadoop/YARN
+        if: github.event_name == 'push' || inputs.setup_yarn_local == 'true'
         run: |
           set -e
           HADOOP_VER="3.3.6"
@@ -185,7 +186,7 @@ jobs:
           "$HADOOP_HOME/sbin/start-yarn.sh"
 
       - name: Verify Hadoop/YARN daemons and wait for HDFS
-        if: inputs.setup_yarn_local == 'true'
+        if: github.event_name == 'push' || inputs.setup_yarn_local == 'true'
         run: |
           export PATH="$HADOOP_HOME/bin:$HADOOP_HOME/sbin:$PATH"
           export HADOOP_CONF_DIR="$HADOOP_HOME/etc/hadoop"
@@ -273,7 +274,20 @@ jobs:
               --inputs input_1 input_2 input_3 \
               --modes $MODES_TO_RUN \
               --yarn-data-dir "$HDFS_DATA_DIR" \
-              --allow-skip
+              --yarn-deploy-mode client \
+              --yarn-driver-memory 1g \
+              --yarn-executor-memory 1g \
+              --fail-on-error
+          done
+
+      - name: Print benchmark logs on failure
+        if: failure()
+        run: |
+          echo "=== BENCHMARK LOGS ==="
+          for f in 02-apache-spark/report/raw/logs/*.log; do
+            [ -f "$f" ] || continue
+            echo "--- $f ---"
+            tail -n 60 "$f"
           done
 
       - name: Stop Spark and Hadoop/YARN services
@@ -287,6 +301,7 @@ jobs:
           fi
 
       - name: Commit raw benchmark results
+        if: success()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
