@@ -96,6 +96,7 @@ jobs:
             sudo mkdir -p "$SPARK_HOME"
             curl -fsSL "$SPARK_URL" -o /tmp/spark.tgz
             sudo tar -xzf /tmp/spark.tgz --strip-components=1 -C "$SPARK_HOME"
+            sudo chown -R "$(id -u):$(id -g)" "$SPARK_HOME"
             rm -f /tmp/spark.tgz
           fi
 
@@ -119,33 +120,45 @@ jobs:
             sudo mkdir -p "$HADOOP_HOME"
             curl -fsSL "$HADOOP_URL" -o /tmp/hadoop.tgz
             sudo tar -xzf /tmp/hadoop.tgz --strip-components=1 -C "$HADOOP_HOME"
+            sudo chown -R "$(id -u):$(id -g)" "$HADOOP_HOME"
             rm -f /tmp/hadoop.tgz
           fi
 
-          cat <<EOF > "$HADOOP_CONF_DIR/core-site.xml"
+          mkdir -p "$HADOOP_CONF_DIR"
+
+          cat <<'EOF' > "$HADOOP_CONF_DIR/core-site.xml"
           <configuration>
             <property><name>fs.defaultFS</name><value>hdfs://localhost:9000</value></property>
           </configuration>
           EOF
 
-          cat <<EOF > "$HADOOP_CONF_DIR/hdfs-site.xml"
+          cat <<'EOF' > "$HADOOP_CONF_DIR/hdfs-site.xml"
           <configuration>
             <property><name>dfs.replication</name><value>1</value></property>
           </configuration>
           EOF
 
-          cat <<EOF > "$HADOOP_CONF_DIR/yarn-site.xml"
+          cat <<'EOF' > "$HADOOP_CONF_DIR/yarn-site.xml"
           <configuration>
             <property><name>yarn.nodemanager.aux-services</name><value>mapreduce_shuffle</value></property>
             <property><name>yarn.resourcemanager.hostname</name><value>localhost</value></property>
           </configuration>
           EOF
 
+          # Configura SSH locale passwordless per gli script start-dfs.sh / start-yarn.sh
+          if [ ! -f "$HOME/.ssh/id_rsa" ]; then
+            mkdir -p "$HOME/.ssh"
+            ssh-keygen -t rsa -N "" -f "$HOME/.ssh/id_rsa"
+            cat "$HOME/.ssh/id_rsa.pub" >> "$HOME/.ssh/authorized_keys"
+            chmod 600 "$HOME/.ssh/authorized_keys"
+            ssh-keyscan -H localhost 127.0.0.1 >> "$HOME/.ssh/known_hosts" 2>/dev/null || true
+          fi
+
           export PATH="$HADOOP_HOME/bin:$HADOOP_HOME/sbin:$PATH"
-          export HDFS_NAMENODE_USER=root
-          export HDFS_DATANODE_USER=root
-          export YARN_RESOURCEMANAGER_USER=root
-          export YARN_NODEMANAGER_USER=root
+          export HDFS_NAMENODE_USER="$(id -un)"
+          export HDFS_DATANODE_USER="$(id -un)"
+          export YARN_RESOURCEMANAGER_USER="$(id -un)"
+          export YARN_NODEMANAGER_USER="$(id -un)"
 
           hdfs namenode -format -force -nonInteractive
           "$HADOOP_HOME/sbin/start-dfs.sh"
