@@ -43,7 +43,6 @@ jobs:
       SPARK_HOME: /opt/spark
       HADOOP_HOME: /opt/hadoop
       HADOOP_CONF_DIR: /opt/hadoop/etc/hadoop
-      YARN_CONF_DIR: /opt/hadoop/etc/hadoop
       SPARK_CONF_DIR: /opt/spark/conf
       HDFS_DATA_DIR: hdfs://localhost:9000/user/spark/yt_subsets
       SPARK_MASTER_URL: spark://localhost:7077
@@ -124,7 +123,7 @@ jobs:
             rm -f /tmp/hadoop.tgz
           fi
 
-          mkdir -p "$HADOOP_CONF_DIR"
+          mkdir -p "$HADOOP_CONF_DIR" "$HADOOP_HOME/logs"
 
           cat <<'EOF' > "$HADOOP_CONF_DIR/core-site.xml"
           <configuration>
@@ -145,7 +144,14 @@ jobs:
           </configuration>
           EOF
 
-          # Configura SSH locale passwordless per gli script start-dfs.sh / start-yarn.sh
+          # Evita 'ERROR: Cannot set priority of nodemanager process' sui runner senza permessi renice
+          cat <<'EOF' >> "$HADOOP_CONF_DIR/hadoop-env.sh"
+          export JAVA_HOME="${JAVA_HOME:-$(dirname $(dirname $(readlink -f $(which java))))}"
+          export HADOOP_NODEMANAGER_NICENESS=""
+          export YARN_NODEMANAGER_OPTS="${YARN_NODEMANAGER_OPTS} -Dyarn.nodemanager.container-executor.class=org.apache.hadoop.yarn.server.nodemanager.DefaultContainerExecutor"
+          renice() { return 0; }
+          EOF
+
           if [ ! -f "$HOME/.ssh/id_rsa" ]; then
             mkdir -p "$HOME/.ssh"
             ssh-keygen -t rsa -N "" -f "$HOME/.ssh/id_rsa"
@@ -157,6 +163,7 @@ jobs:
           export PATH="$HADOOP_HOME/bin:$HADOOP_HOME/sbin:$PATH"
           export HDFS_NAMENODE_USER="$(id -un)"
           export HDFS_DATANODE_USER="$(id -un)"
+          export HDFS_SECONDARYNAMENODE_USER="$(id -un)"
           export YARN_RESOURCEMANAGER_USER="$(id -un)"
           export YARN_NODEMANAGER_USER="$(id -un)"
 
@@ -257,6 +264,7 @@ jobs:
             git add "${files[@]}"
             if ! git diff --staged --quiet; then
               git commit -m "chore(bench): update raw spark benchmarks [skip ci]"
+              git pull --rebase --autostash || true
               git push
             fi
           else
