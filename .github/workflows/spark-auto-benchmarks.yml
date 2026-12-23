@@ -141,10 +141,12 @@ jobs:
           <configuration>
             <property><name>yarn.nodemanager.aux-services</name><value>mapreduce_shuffle</value></property>
             <property><name>yarn.resourcemanager.hostname</name><value>localhost</value></property>
+            <property><name>yarn.nodemanager.resource.memory-mb</name><value>4096</value></property>
+            <property><name>yarn.scheduler.maximum-allocation-mb</name><value>4096</value></property>
+            <property><name>yarn.nodemanager.vmem-check-enabled</name><value>false</value></property>
           </configuration>
           EOF
 
-          # Evita 'ERROR: Cannot set priority of nodemanager process' sui runner senza permessi renice
           cat <<'EOF' >> "$HADOOP_CONF_DIR/hadoop-env.sh"
           export JAVA_HOME="${JAVA_HOME:-$(dirname $(dirname $(readlink -f $(which java))))}"
           export HADOOP_NODEMANAGER_NICENESS=""
@@ -170,6 +172,25 @@ jobs:
           hdfs namenode -format -force -nonInteractive
           "$HADOOP_HOME/sbin/start-dfs.sh"
           "$HADOOP_HOME/sbin/start-yarn.sh"
+
+      - name: Verify Hadoop/YARN daemons and wait for HDFS
+        if: inputs.setup_yarn_local == 'true'
+        run: |
+          export PATH="$HADOOP_HOME/bin:$HADOOP_HOME/sbin:$PATH"
+          export HADOOP_CONF_DIR="/opt/hadoop/etc/hadoop"
+          jps -l || true
+
+          for i in $(seq 1 15); do
+            if hdfs dfs -ls / >/dev/null 2>&1; then
+              echo "HDFS pronto."
+              break
+            fi
+            echo "In attesa di HDFS ($i/15)..."
+            sleep 2
+          done
+
+          hdfs dfsadmin -safemode wait || true
+          yarn node -list -all || true
 
       - name: Cache raw YouTube dataset
         id: cache-kaggle
@@ -270,3 +291,4 @@ jobs:
           else
             echo "Nessun file CSV presente in 02-apache-spark/report/raw/, commit saltato."
           fi
+```[cite: 8, 9, 11, 12]
