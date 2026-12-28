@@ -1,10 +1,10 @@
 run_date,run_timestamp,job,input_subset,mode,master,status,duration_sec,return_code,log_file,error_summary
-23/12/26,23/12/26 20:13:11,job_2,input_1,yarn,yarn,ERROR,2.174,1,02-apache-spark/report/raw/logs/job_2_input_1_yarn.log,WARNING: Using incubator modules: jdk.incubator.vector
-23/12/26,23/12/26 20:13:28,job_2,input_2,yarn,yarn,ERROR,2.300,1,02-apache-spark/report/raw/logs/job_2_input_2_yarn.log,WARNING: Using incubator modules: jdk.incubator.vector
-23/12/26,23/12/26 20:13:46,job_2,input_3,yarn,yarn,ERROR,2.256,1,02-apache-spark/report/raw/logs/job_2_input_3_yarn.log,WARNING: Using incubator modules: jdk.incubator.vector
-23/12/26,23/12/26 21:09:56,job_2,input_1,local,local[*],OK,11.725,0,02-apache-spark/report/raw/logs/job_2_input_1_local.log,
-23/12/26,23/12/26 21:10:08,job_2,input_1,standalone,spark://localhost:7077,OK,14.928,0,02-apache-spark/report/raw/logs/job_2_input_1_standalone.log,
-23/12/26,23/12/26 21:10:23,job_2,input_2,local,local[*],OK,12.460,0,02-apache-spark/report/raw/logs/job_2_input_2_local.log,
-23/12/26,23/12/26 21:10:35,job_2,input_2,standalone,spark://localhost:7077,OK,16.239,0,02-apache-spark/report/raw/logs/job_2_input_2_standalone.log,
-23/12/26,23/12/26 21:10:52,job_2,input_3,local,local[*],OK,13.539,0,02-apache-spark/report/raw/logs/job_2_input_3_local.log,
-23/12/26,23/12/26 21:11:05,job_2,input_3,standalone,spark://localhost:7077,OK,17.211,0,02-apache-spark/report/raw/logs/job_2_input_3_standalone.log,
+28/12/26,28/12/26 16:14:06,job_2,input_1,local,local[*],OK,12.029,0,02-apache-spark/report/raw/logs/job_2_input_1_local.log,
+28/12/26,28/12/26 16:14:18,job_2,input_1,standalone,spark://localhost:7077,OK,14.307,0,02-apache-spark/report/raw/logs/job_2_input_1_standalone.log,
+28/12/26,28/12/26 16:14:32,job_2,input_1,yarn,yarn,OK,43.805,0,02-apache-spark/report/raw/logs/job_2_input_1_yarn.log,
+28/12/26,28/12/26 16:15:16,job_2,input_2,local,local[*],OK,12.391,0,02-apache-spark/report/raw/logs/job_2_input_2_local.log,
+28/12/26,28/12/26 16:15:29,job_2,input_2,standalone,spark://localhost:7077,OK,15.299,0,02-apache-spark/report/raw/logs/job_2_input_2_standalone.log,
+28/12/26,28/12/26 16:15:44,job_2,input_2,yarn,yarn,OK,45.399,0,02-apache-spark/report/raw/logs/job_2_input_2_yarn.log,
+28/12/26,28/12/26 16:16:29,job_2,input_3,local,local[*],OK,13.545,0,02-apache-spark/report/raw/logs/job_2_input_3_local.log,
+28/12/26,28/12/26 16:16:43,job_2,input_3,standalone,spark://localhost:7077,OK,16.747,0,02-apache-spark/report/raw/logs/job_2_input_3_standalone.log,
+28/12/26,28/12/26 16:17:00,job_2,input_3,yarn,yarn,OK,46.764,0,02-apache-spark/report/raw/logs/job_2_input_3_yarn.log,
