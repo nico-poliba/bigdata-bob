@@ -1,5 +1,6 @@
 import argparse
 import csv
+import math
 import os
 import shutil
 import socket
@@ -42,6 +43,24 @@ FIELDNAMES = [
     "log_file",
     "error_summary",
 ]
+
+SUBSET_META = {
+    "input_1": "input_1\n(3 Reg. - 170,72 MB)",
+    "input_2": "input_2\n(6 Reg. - 353,59 MB)",
+    "input_3": "input_3\n(10 Reg. - 514,16 MB)",
+}
+
+CHART_COLORS = {
+    "local": "#5B9BD5",      # azzurro
+    "standalone": "#1F4E79", # blu scuro
+    "yarn": "#ED7D31",       # arancione
+}
+
+CHART_LABELS = {
+    "local": "Local (local[*]) — Tempo (s)",
+    "standalone": "Standalone Cluster — Tempo (s)",
+    "yarn": "YARN Cluster — Tempo (s)",
+}
 
 
 def get_europe_rome_now() -> datetime:
@@ -126,6 +145,174 @@ def write_rows_atomic(csv_path: Path, rows: list[dict]) -> None:
         for r in rows:
             writer.writerow({k: r.get(k, "") for k in FIELDNAMES})
     tmp_path.replace(csv_path)
+
+
+def _fmt_it(val: float) -> str:
+    return f"{val:.3f}".replace(".", ",")
+
+
+def _nice_ylim_and_step(max_val: float) -> tuple[float, float]:
+    upper = max_val * 1.18
+    if upper <= 25:
+        step = 2.5
+    elif upper <= 60:
+        step = 5.0
+    elif upper <= 150:
+        step = 10.0
+    else:
+        step = 25.0
+    ylim_top = math.ceil(upper / step) * step
+    return float(ylim_top), float(step)
+
+
+def generate_job_charts(csv_path: Path, charts_dir: Path, job: str) -> list[Path]:
+    """Genera istogramma_<job>.png e grafico_linee_<job>.png dalle righe OK del CSV."""
+    try:
+        import matplotlib.pyplot as plt
+        from matplotlib.ticker import MultipleLocator
+        import numpy as np
+    except ImportError:
+        print(f"[{job}] matplotlib/numpy non installati: salto generazione grafici.", flush=True)
+        return []
+
+    rows = [
+        r for r in load_existing_rows(csv_path)
+        if r.get("job") == job and r.get("status") == "OK"
+    ]
+    if not rows:
+        print(f"[{job}] Nessuna riga OK nel CSV: salto generazione grafici.", flush=True)
+        return []
+
+    latest: dict[tuple[str, str], float] = {}
+    for r in rows:
+        subset = (r.get("input_subset") or "").strip()
+        mode = (r.get("mode") or "").strip()
+        try:
+            dur = float(r.get("duration_sec") or "")
+        except ValueError:
+            continue
+        if subset and mode:
+            latest[(subset, mode)] = dur
+
+    order_map = {"input_1": 0, "input_2": 1, "input_3": 2}
+    subsets = sorted({k[0] for k in latest.keys()}, key=lambda s: (order_map.get(s, 9), s))
+    modes_present = [m for m in ("local", "standalone", "yarn") if any((s, m) in latest for s in subsets)]
+    if not subsets or not modes_present:
+        return []
+
+    x_labels = [SUBSET_META.get(s, s) for s in subsets]
+    x = np.arange(len(subsets))
+    series = {m: [latest.get((s, m), np.nan) for s in subsets] for m in modes_present}
+
+    all_vals = [v for vals in series.values() for v in vals if not np.isnan(v)]
+    ylim_top, y_step = _nice_ylim_and_step(max(all_vals))
+
+    charts_dir.mkdir(parents=True, exist_ok=True)
+    job_title = job.replace("_", " ").title()
+    saved: list[Path] = []
+
+    # 1. Istogramma (barre raggruppate)
+    fig, ax = plt.subplots(figsize=(10.5, 6.4))
+    n_m = len(modes_present)
+    width = min(0.26, 0.78 / max(n_m, 1))
+    offsets = (np.arange(n_m) - (n_m - 1) / 2.0) * width
+
+    for idx, mode in enumerate(modes_present):
+        vals = series[mode]
+        bars = ax.bar(
+            x + offsets[idx],
+            vals,
+            width=width,
+            color=CHART_COLORS.get(mode, "#5B9BD5"),
+            edgecolor="white",
+            linewidth=0.8,
+            label=CHART_LABELS.get(mode, mode),
+        )
+        for bar, val in zip(bars, vals):
+            if np.isnan(val):
+                continue
+            ax.text(
+                bar.get_x() + bar.get_width() / 2,
+                val + ylim_top * 0.015,
+                _fmt_it(val),
+                ha="center",
+                va="bottom",
+                fontsize=8.5,
+                color="#222222",
+            )
+
+    ax.set_title(
+        f"Confronto Tempi di Esecuzione (s) per Modalità e Dimensione Input — {job_title} (Spark)",
+        fontsize=12.5,
+        pad=14,
+    )
+    ax.set_xlabel("Dataset di Input", fontsize=11, labelpad=8)
+    ax.set_ylabel("Tempo di esecuzione (secondi)", fontsize=11)
+    ax.set_xticks(x)
+    ax.set_xticklabels(x_labels, fontsize=10)
+    ax.set_ylim(0, ylim_top)
+    ax.yaxis.set_major_locator(MultipleLocator(y_step))
+    ax.grid(axis="y", linestyle="--", alpha=0.55)
+    ax.set_axisbelow(True)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    ax.legend(loc="upper left", frameon=True, facecolor="white", edgecolor="#CCCCCC", fontsize=9.5)
+
+    bar_path = charts_dir / f"istogramma_{job}.png"
+    plt.tight_layout()
+    plt.savefig(bar_path, dpi=180)
+    plt.close(fig)
+    saved.append(bar_path)
+
+    # 2. Grafico a linee
+    fig, ax = plt.subplots(figsize=(10.5, 6.4))
+    markers = {"yarn": "o", "local": "s", "standalone": "^"}
+    for mode in ("yarn", "local", "standalone"):
+        if mode not in series:
+            continue
+        vals = series[mode]
+        color = CHART_COLORS.get(mode, "#5B9BD5")
+        ax.plot(
+            x,
+            vals,
+            color=color,
+            marker=markers.get(mode, "o"),
+            markersize=8,
+            linewidth=2.6,
+            label=CHART_LABELS.get(mode, mode),
+        )
+        for i, val in enumerate(vals):
+            if np.isnan(val):
+                continue
+            dy = -ylim_top * 0.05 if mode == "local" else ylim_top * 0.025
+            va = "top" if mode == "local" else "bottom"
+            ax.text(x[i], val + dy, f"{_fmt_it(val)} s", ha="center", va=va, fontsize=9, color=color)
+
+    ax.set_title(
+        f"Andamento Tempi di Esecuzione (s) al Crescere del Dataset — {job_title} (Spark)",
+        fontsize=12.5,
+        pad=14,
+    )
+    ax.set_xlabel("Dataset di Input", fontsize=11, labelpad=8)
+    ax.set_ylabel("Tempo di esecuzione (secondi)", fontsize=11)
+    ax.set_xticks(x)
+    ax.set_xticklabels(x_labels, fontsize=10)
+    ax.set_xlim(-0.35, len(subsets) - 0.65)
+    ax.set_ylim(0, ylim_top)
+    ax.yaxis.set_major_locator(MultipleLocator(y_step))
+    ax.grid(True, linestyle="--", alpha=0.55)
+    ax.set_axisbelow(True)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    ax.legend(loc="upper left", frameon=True, facecolor="white", edgecolor="#CCCCCC", fontsize=9.5)
+
+    line_path = charts_dir / f"grafico_linee_{job}.png"
+    plt.tight_layout()
+    plt.savefig(line_path, dpi=180)
+    plt.close(fig)
+    saved.append(line_path)
+
+    return saved
 
 
 def extract_error_summary(stderr: str, stdout: str = "", max_len: int = 500) -> str:
@@ -324,6 +511,8 @@ def main() -> None:
     parser.add_argument("--script-name", default="main.py", help="Nome file entry point (default: main.py)")
     parser.add_argument("--data-dir", required=True)
     parser.add_argument("--out-csv", required=True)
+    parser.add_argument("--charts-dir", default="02-apache-spark/report/img")
+    parser.add_argument("--no-charts", action="store_true")
     parser.add_argument("--inputs", nargs="+", default=DEFAULT_INPUTS)
     parser.add_argument(
         "--modes",
@@ -397,6 +586,16 @@ def main() -> None:
         ) not in keys_to_replace
     ]
     write_rows_atomic(out_csv, kept + new_rows)
+
+    if not args.no_charts:
+        charts_dir = (
+            repo_root / args.charts_dir
+            if not Path(args.charts_dir).is_absolute()
+            else Path(args.charts_dir)
+        )
+        generated = generate_job_charts(out_csv, charts_dir, args.job)
+        if generated:
+            print(f"[{args.job}] Grafici generati: {', '.join(str(p) for p in generated)}", flush=True)
 
     failed = [r for r in new_rows if r["status"] != "OK"]
     if args.fail_on_error and failed:
