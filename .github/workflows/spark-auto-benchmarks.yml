@@ -67,7 +67,7 @@ jobs:
               - '02-apache-spark/src/job_3/**'
 
       - name: Setup Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -249,6 +249,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           INPUT_JOBS: ${{ inputs.jobs }}
           INPUT_MODES: ${{ inputs.modes }}
+          SETUP_YARN_LOCAL: ${{ inputs.setup_yarn_local }}
           JOB_1_CHANGED: ${{ steps.changes.outputs.job_1 }}
           JOB_2_CHANGED: ${{ steps.changes.outputs.job_2 }}
           JOB_3_CHANGED: ${{ steps.changes.outputs.job_3 }}
@@ -257,13 +258,18 @@ jobs:
           JOBS_TO_RUN=""
           if [ "$EVENT_NAME" == "workflow_dispatch" ]; then
             JOBS_TO_RUN="${INPUT_JOBS:-job_2}"
+            MODES_TO_RUN=$(echo "${INPUT_MODES:-local standalone}" | tr -s ' ')
           else
             [ "$JOB_1_CHANGED" == "true" ] && JOBS_TO_RUN="$JOBS_TO_RUN job_1"
             [ "$JOB_2_CHANGED" == "true" ] && JOBS_TO_RUN="$JOBS_TO_RUN job_2"
             [ "$JOB_3_CHANGED" == "true" ] && JOBS_TO_RUN="$JOBS_TO_RUN job_3"
+            MODES_TO_RUN="local standalone"
           fi
 
-          MODES_TO_RUN=$(echo "${INPUT_MODES:-local standalone}" | tr -s ' ')
+          if echo " $MODES_TO_RUN " | grep -q " yarn " && [ "$EVENT_NAME" == "workflow_dispatch" ] && [ "$SETUP_YARN_LOCAL" != "true" ]; then
+            echo "ATTENZIONE: modalità yarn richiesta senza setup_yarn_local=true; rimuovo yarn per evitare falsi ERROR."
+            MODES_TO_RUN=$(echo "$MODES_TO_RUN" | sed -E 's/\byarn\b//g' | tr -s ' ' | xargs)
+          fi
 
           for job in $JOBS_TO_RUN; do
             echo "Running benchmark for $job (modes: $MODES_TO_RUN)..."

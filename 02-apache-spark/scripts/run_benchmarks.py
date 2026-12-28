@@ -22,6 +22,13 @@ DEFAULT_MODES = [
 
 DEFAULT_INPUTS = ["input_1", "input_2", "input_3"]
 
+JAVA17_OPENS = (
+    "--add-opens=java.base/java.lang=ALL-UNNAMED "
+    "--add-opens=java.base/java.nio=ALL-UNNAMED "
+    "--add-opens=java.base/sun.nio.ch=ALL-UNNAMED "
+    "--add-opens=java.base/java.util=ALL-UNNAMED"
+)
+
 FIELDNAMES = [
     "run_date",
     "run_timestamp",
@@ -154,8 +161,6 @@ def resolve_input_arg(mode: str, subset_name: str, data_dir: Path, yarn_data_dir
 def build_subprocess_env(mode: str) -> dict[str, str]:
     env = os.environ.copy()
     env.setdefault("TZ", "Europe/Rome")
-    # Per local e standalone evitiamo che core-site.xml (fs.defaultFS=hdfs://...)
-    # forzi Spark a cercare i file locali su HDFS.
     if mode in ("local", "standalone"):
         env.pop("HADOOP_CONF_DIR", None)
         env.pop("YARN_CONF_DIR", None)
@@ -181,6 +186,11 @@ def build_spark_submit_cmd(
 
     if mode == "yarn":
         cmd.extend(["--deploy-mode", yarn_deploy_mode])
+        cmd.extend([
+            "--conf", f"spark.driver.extraJavaOptions={JAVA17_OPENS}",
+            "--conf", f"spark.executor.extraJavaOptions={JAVA17_OPENS}",
+            "--conf", f"spark.yarn.appMasterEnv.JAVA_TOOL_OPTIONS={JAVA17_OPENS}",
+        ])
         if yarn_queue:
             cmd.extend(["--queue", yarn_queue])
         if yarn_num_executors is not None:
@@ -199,6 +209,7 @@ def run_one(
     now_eu: datetime,
     effective_date: str,
     job: str,
+    script_name: str,
     subset_name: str,
     input_arg: str,
     mode: str,
@@ -214,10 +225,27 @@ def run_one(
 ) -> dict:
     run_timestamp = now_eu.strftime(TIMESTAMP_FORMAT)
 
-    script_path = repo_root / "02-apache-spark" / "src" / job / "main.py"
+    script_path = repo_root / "02-apache-spark" / "src" / job / script_name
     log_dir.mkdir(parents=True, exist_ok=True)
     log_file = log_dir / f"{job}_{subset_name}_{mode}.log"
     rel_log = str(log_file.relative_to(repo_root)) if log_file.is_relative_to(repo_root) else str(log_file)
+
+    if not script_path.exists():
+        reason = f"Script not found: {script_path}"
+        log_file.write_text(f"TIMESTAMP: {run_timestamp}\nERROR: {reason}\n", encoding="utf-8")
+        return {
+            "run_date": effective_date,
+            "run_timestamp": run_timestamp,
+            "job": job,
+            "input_subset": subset_name,
+            "mode": mode,
+            "master": master,
+            "status": "ERROR",
+            "duration_sec": "0.000",
+            "return_code": "1",
+            "log_file": rel_log,
+            "error_summary": reason,
+        }
 
     available, reason = is_mode_available(mode, master, check_standalone_tcp=check_standalone_tcp)
     if not available:
@@ -293,6 +321,7 @@ def run_one(
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--job", required=True, choices=["job_1", "job_2", "job_3"])
+    parser.add_argument("--script-name", default="main.py", help="Nome file entry point (default: main.py)")
     parser.add_argument("--data-dir", required=True)
     parser.add_argument("--out-csv", required=True)
     parser.add_argument("--inputs", nargs="+", default=DEFAULT_INPUTS)
@@ -302,46 +331,18 @@ def main() -> None:
         choices=["local", "standalone", "yarn"],
         default=["local", "standalone", "yarn"],
     )
-    parser.add_argument(
-        "--allow-skip",
-        action="store_true",
-        help="Segna SKIPPED invece di ERROR quando una modalità non è disponibile/configurata",
-    )
-    parser.add_argument(
-        "--fail-on-error",
-        action="store_true",
-        help="Esce con codice 1 se almeno un benchmark termina con ERROR o SKIPPED non consentito",
-    )
-    parser.add_argument(
-        "--no-standalone-check",
-        action="store_true",
-        help="Disabilita il controllo TCP preventivo sul master Standalone",
-    )
-    parser.add_argument(
-        "--no-isolate-local-fs",
-        action="store_true",
-        help="Non rimuove HADOOP_CONF_DIR/YARN_CONF_DIR né forza fs.defaultFS=file:/// su local/standalone",
-    )
-    parser.add_argument(
-        "--yarn-data-dir",
-        default=os.environ.get("HDFS_DATA_DIR"),
-        help="Directory base su HDFS per la modalità yarn (es. hdfs://localhost:9000/user/spark/yt_subsets)",
-    )
+    parser.add_argument("--allow-skip", action="store_true")
+    parser.add_argument("--fail-on-error", action="store_true")
+    parser.add_argument("--no-standalone-check", action="store_true")
+    parser.add_argument("--no-isolate-local-fs", action="store_true")
+    parser.add_argument("--yarn-data-dir", default=os.environ.get("HDFS_DATA_DIR"))
     parser.add_argument("--yarn-deploy-mode", choices=["client", "cluster"], default="client")
     parser.add_argument("--yarn-queue", default=os.environ.get("YARN_QUEUE"))
     parser.add_argument("--yarn-num-executors", type=int, default=None)
     parser.add_argument("--yarn-executor-memory", default=None)
     parser.add_argument("--yarn-driver-memory", default=None)
-    parser.add_argument(
-        "--run-date",
-        default=None,
-        help="Override data esecuzione gg/mm/yy (default: Europe/Rome)",
-    )
-    parser.add_argument(
-        "--keep-history",
-        action="store_true",
-        help="Mantiene anche righe di run_date diverse invece di sostituire per (job, input_subset, mode)",
-    )
+    parser.add_argument("--run-date", default=None)
+    parser.add_argument("--keep-history", action="store_true")
     args = parser.parse_args()
 
     now_eu = get_europe_rome_now()
@@ -363,12 +364,12 @@ def main() -> None:
             key = (effective_date, args.job, subset_name, mode) if args.keep_history else (args.job, subset_name, mode)
             keys_to_replace.add(key)
 
-            row_now = get_europe_rome_now()
             row = run_one(
                 repo_root=repo_root,
-                now_eu=row_now,
+                now_eu=get_europe_rome_now(),
                 effective_date=effective_date,
                 job=args.job,
+                script_name=args.script_name,
                 subset_name=subset_name,
                 input_arg=current_input_arg,
                 mode=mode,
