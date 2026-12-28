@@ -16,12 +16,12 @@ on:
       modes:
         description: 'Modalità da eseguire (spaziate: local standalone yarn)'
         required: false
-        default: 'local standalone'
+        default: 'local standalone yarn'
         type: string
       setup_yarn_local:
         description: 'Installazione/avvio Hadoop+YARN locale sul runner'
         required: false
-        default: 'false'
+        default: 'true'
         type: choice
         options:
           - 'true'
@@ -209,7 +209,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: /tmp/yt_raw
-          key: youtube-new-raw-v1
+          key: youtube-new-raw-v2
 
       - name: Download dataset from Kaggle if not cached
         if: steps.cache-kaggle.outputs.cache-hit != 'true'
@@ -232,6 +232,7 @@ jobs:
              /tmp/yt_raw/CA_category_id.json /tmp/yt_raw/FR_category_id.json /tmp/yt_raw/RU_category_id.json \
              /tmp/yt_subsets/input_2/
           cp /tmp/yt_raw/*videos.csv /tmp/yt_raw/*_category_id.json /tmp/yt_subsets/input_3/
+          ls -la /tmp/yt_subsets/input_1 /tmp/yt_subsets/input_2 /tmp/yt_subsets/input_3
 
       - name: Stage subsets to HDFS (if YARN/HDFS is configured)
         run: |
@@ -240,6 +241,7 @@ jobs:
             echo "Staging subsets to HDFS..."
             hdfs dfs -mkdir -p /user/spark/yt_subsets
             hdfs dfs -put -f /tmp/yt_subsets/* /user/spark/yt_subsets/
+            hdfs dfs -ls -R /user/spark/yt_subsets
           else
             echo "HDFS/YARN non attivo su questo runner: salto upload HDFS."
           fi
@@ -258,7 +260,7 @@ jobs:
           JOBS_TO_RUN=""
           if [ "$EVENT_NAME" == "workflow_dispatch" ]; then
             JOBS_TO_RUN="${INPUT_JOBS:-job_2}"
-            MODES_TO_RUN=$(echo "${INPUT_MODES:-local standalone}" | tr -s ' ')
+            MODES_TO_RUN=$(echo "${INPUT_MODES:-local standalone yarn}" | tr -s ' ')
           else
             [ "$JOB_1_CHANGED" == "true" ] && JOBS_TO_RUN="$JOBS_TO_RUN job_1"
             [ "$JOB_2_CHANGED" == "true" ] && JOBS_TO_RUN="$JOBS_TO_RUN job_2"
