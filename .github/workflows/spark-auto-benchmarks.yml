@@ -16,12 +16,12 @@ on:
       modes:
         description: 'Modalità da eseguire (spaziate: local standalone yarn)'
         required: false
-        default: 'local standalone'
+        default: 'local standalone yarn'
         type: string
       setup_yarn_local:
         description: 'Installazione/avvio Hadoop+YARN locale sul runner'
         required: false
-        default: 'false'
+        default: 'true'
         type: choice
         options:
           - 'true'
@@ -67,7 +67,7 @@ jobs:
               - '02-apache-spark/src/job_3/**'
 
       - name: Setup Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -80,8 +80,8 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install pyspark six kaggle
-          python -c "import six, pyspark; print('six:', six.__file__, 'pyspark:', pyspark.__version__)"
+          python -m pip install pyspark six kaggle matplotlib numpy
+          python -c "import six, pyspark, matplotlib, numpy; print('six:', six.__file__, 'pyspark:', pyspark.__version__)"
 
       - name: Setup and start Spark Standalone cluster
         run: |
@@ -209,7 +209,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: /tmp/yt_raw
-          key: youtube-new-raw-v1
+          key: youtube-new-raw-v2
 
       - name: Download dataset from Kaggle if not cached
         if: steps.cache-kaggle.outputs.cache-hit != 'true'
@@ -232,6 +232,7 @@ jobs:
              /tmp/yt_raw/CA_category_id.json /tmp/yt_raw/FR_category_id.json /tmp/yt_raw/RU_category_id.json \
              /tmp/yt_subsets/input_2/
           cp /tmp/yt_raw/*videos.csv /tmp/yt_raw/*_category_id.json /tmp/yt_subsets/input_3/
+          ls -la /tmp/yt_subsets/input_1 /tmp/yt_subsets/input_2 /tmp/yt_subsets/input_3
 
       - name: Stage subsets to HDFS (if YARN/HDFS is configured)
         run: |
@@ -240,6 +241,7 @@ jobs:
             echo "Staging subsets to HDFS..."
             hdfs dfs -mkdir -p /user/spark/yt_subsets
             hdfs dfs -put -f /tmp/yt_subsets/* /user/spark/yt_subsets/
+            hdfs dfs -ls -R /user/spark/yt_subsets
           else
             echo "HDFS/YARN non attivo su questo runner: salto upload HDFS."
           fi
@@ -249,6 +251,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           INPUT_JOBS: ${{ inputs.jobs }}
           INPUT_MODES: ${{ inputs.modes }}
+          SETUP_YARN_LOCAL: ${{ inputs.setup_yarn_local }}
           JOB_1_CHANGED: ${{ steps.changes.outputs.job_1 }}
           JOB_2_CHANGED: ${{ steps.changes.outputs.job_2 }}
           JOB_3_CHANGED: ${{ steps.changes.outputs.job_3 }}
@@ -257,13 +260,18 @@ jobs:
           JOBS_TO_RUN=""
           if [ "$EVENT_NAME" == "workflow_dispatch" ]; then
             JOBS_TO_RUN="${INPUT_JOBS:-job_2}"
+            MODES_TO_RUN=$(echo "${INPUT_MODES:-local standalone yarn}" | tr -s ' ')
           else
             [ "$JOB_1_CHANGED" == "true" ] && JOBS_TO_RUN="$JOBS_TO_RUN job_1"
             [ "$JOB_2_CHANGED" == "true" ] && JOBS_TO_RUN="$JOBS_TO_RUN job_2"
             [ "$JOB_3_CHANGED" == "true" ] && JOBS_TO_RUN="$JOBS_TO_RUN job_3"
+            MODES_TO_RUN="local standalone"
           fi
 
-          MODES_TO_RUN=$(echo "${INPUT_MODES:-local standalone}" | tr -s ' ')
+          if echo " $MODES_TO_RUN " | grep -q " yarn " && [ "$EVENT_NAME" == "workflow_dispatch" ] && [ "$SETUP_YARN_LOCAL" != "true" ]; then
+            echo "ATTENZIONE: modalità yarn richiesta senza setup_yarn_local=true; rimuovo yarn per evitare falsi ERROR."
+            MODES_TO_RUN=$(echo "$MODES_TO_RUN" | sed -E 's/\byarn\b//g' | tr -s ' ' | xargs)
+          fi
 
           for job in $JOBS_TO_RUN; do
             echo "Running benchmark for $job (modes: $MODES_TO_RUN)..."
@@ -271,6 +279,7 @@ jobs:
               --job "$job" \
               --data-dir "/tmp/yt_subsets" \
               --out-csv "02-apache-spark/report/raw/${job}_results.csv" \
+              --charts-dir "02-apache-spark/report/img" \
               --inputs input_1 input_2 input_3 \
               --modes $MODES_TO_RUN \
               --yarn-data-dir "$HDFS_DATA_DIR" \
@@ -300,20 +309,20 @@ jobs:
             HADOOP_CONF_DIR="$HADOOP_CONF_DIR" "$HADOOP_HOME/sbin/stop-dfs.sh" || true
           fi
 
-      - name: Commit raw benchmark results
+      - name: Commit raw benchmark results and charts
         if: success()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           shopt -s nullglob
-          files=(02-apache-spark/report/raw/*.csv)
+          files=(02-apache-spark/report/raw/*.csv 02-apache-spark/report/img/*.png)
           if [ ${#files[@]} -gt 0 ]; then
             git add "${files[@]}"
             if ! git diff --staged --quiet; then
-              git commit -m "chore(bench): update raw spark benchmarks [skip ci]"
+              git commit -m "chore(bench): update raw spark benchmarks and charts [skip ci]"
               git pull --rebase --autostash || true
               git push
             fi
           else
-            echo "Nessun file CSV presente in 02-apache-spark/report/raw/, commit saltato."
+            echo "Nessun file CSV o PNG presente, commit saltato."
           fi
