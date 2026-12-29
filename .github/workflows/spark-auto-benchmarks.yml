@@ -14,7 +14,7 @@ on:
         default: 'job_2'
         type: string
       modes:
-        description: 'Modalità da eseguire (devono esserci tutte e 3: local standalone yarn)'
+        description: 'Modalita da eseguire (devono esserci tutte e 3: local standalone yarn)'
         required: false
         default: 'local standalone yarn'
         type: string
@@ -136,7 +136,7 @@ jobs:
           sleep 3
 
       - name: Setup and start Hadoop/YARN
-        if: (github.event_name == 'workflow_dispatch' && inputs.setup_yarn_local == 'true') || (github.event_name == 'push')
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.setup_yarn_local == 'true')
         run: |
           set -e
           HADOOP_VER="3.3.6"
@@ -233,7 +233,7 @@ jobs:
           "$HADOOP_HOME/sbin/start-yarn.sh"
 
       - name: Verify Hadoop/YARN daemons and wait for HDFS
-        if: (github.event_name == 'workflow_dispatch' && inputs.setup_yarn_local == 'true') || (github.event_name == 'push')
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.setup_yarn_local == 'true')
         run: |
           export PATH="$HADOOP_HOME/bin:$HADOOP_HOME/sbin:$PATH"
           export HADOOP_CONF_DIR="$HADOOP_HOME/etc/hadoop"
@@ -317,7 +317,13 @@ jobs:
             MODES_TO_RUN="local standalone yarn"
           fi
 
-          # Verifica che siano presenti TUTTE e 3 le modalità (local, standalone, yarn)
+          JOBS_TO_RUN=$(echo "$JOBS_TO_RUN" | xargs)
+          if [ -z "$JOBS_TO_RUN" ]; then
+            echo "Nessun job da eseguire. Salto aggiornamento report/commit."
+            echo "update_report=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
           has_local=0
           has_standalone=0
           has_yarn=0
@@ -330,13 +336,13 @@ jobs:
           done
 
           if [ "$has_local" -ne 1 ] || [ "$has_standalone" -ne 1 ] || [ "$has_yarn" -ne 1 ]; then
-            echo "ATTENZIONE: benchmark non lanciato in tutte e 3 le modalità (local standalone yarn). Salto aggiornamento report/commit."
+            echo "ATTENZIONE: benchmark non lanciato in tutte e 3 le modalita (local standalone yarn). Salto aggiornamento report/commit."
             echo "update_report=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
           if [ "$EVENT_NAME" == "workflow_dispatch" ] && [ "$SETUP_YARN_LOCAL" != "true" ]; then
-            echo "ATTENZIONE: modalità yarn richiesta senza setup_yarn_local=true. Salto aggiornamento report/commit."
+            echo "ATTENZIONE: modalita yarn richiesta senza setup_yarn_local=true. Salto aggiornamento report/commit."
             echo "update_report=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -453,3 +459,4 @@ PY
           else
             echo "Nessun file CSV, PNG o TXT presente, commit saltato."
           fi
+```[cite: 27]
