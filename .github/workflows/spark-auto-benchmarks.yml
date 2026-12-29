@@ -350,30 +350,7 @@ jobs:
           echo "update_report=true" >> "$GITHUB_OUTPUT"
           mkdir -p 02-apache-spark/report/output
 
-          for job in $JOBS_TO_RUN; do
-            echo "Running benchmark for $job (modes: $MODES_TO_RUN)..."
-            python3 02-apache-spark/scripts/run_benchmarks.py \
-              --job "$job" \
-              --data-dir "/tmp/yt_subsets" \
-              --out-csv "02-apache-spark/report/raw/${job}_results.csv" \
-              --charts-dir "02-apache-spark/report/img" \
-              --inputs input_1 input_2 input_3 \
-              --modes $MODES_TO_RUN \
-              --yarn-data-dir "$HDFS_DATA_DIR" \
-              --yarn-deploy-mode client \
-              --yarn-driver-memory 1g \
-              --yarn-executor-memory 1g \
-              --fail-on-error
-
-            if [ "$job" == "job_3" ]; then
-              spark-submit --master local[*] \
-                --conf spark.hadoop.fs.defaultFS=file:/// \
-                02-apache-spark/src/job_3/main.py \
-                --input /tmp/yt_subsets/input_3 \
-                --output /tmp/job_3_output \
-                --summary-file 02-apache-spark/report/output/job_3.txt
-            else
-              python3 - "$job" <<'PY'
+          cat <<'EOF' > /tmp/format_job_output.py
 import re
 import sys
 from pathlib import Path
@@ -414,7 +391,32 @@ for mode in ("local", "standalone", "yarn"):
     lines.append("")
 
 out_path.write_text("\n".join(lines).strip() + "\n", encoding="utf-8")
-PY
+EOF
+
+          for job in $JOBS_TO_RUN; do
+            echo "Running benchmark for $job (modes: $MODES_TO_RUN)..."
+            python3 02-apache-spark/scripts/run_benchmarks.py \
+              --job "$job" \
+              --data-dir "/tmp/yt_subsets" \
+              --out-csv "02-apache-spark/report/raw/${job}_results.csv" \
+              --charts-dir "02-apache-spark/report/img" \
+              --inputs input_1 input_2 input_3 \
+              --modes $MODES_TO_RUN \
+              --yarn-data-dir "$HDFS_DATA_DIR" \
+              --yarn-deploy-mode client \
+              --yarn-driver-memory 1g \
+              --yarn-executor-memory 1g \
+              --fail-on-error
+
+            if [ "$job" == "job_3" ]; then
+              spark-submit --master local[*] \
+                --conf spark.hadoop.fs.defaultFS=file:/// \
+                02-apache-spark/src/job_3/main.py \
+                --input /tmp/yt_subsets/input_3 \
+                --output /tmp/job_3_output \
+                --summary-file 02-apache-spark/report/output/job_3.txt
+            else
+              python3 /tmp/format_job_output.py "$job"
             fi
           done
 
