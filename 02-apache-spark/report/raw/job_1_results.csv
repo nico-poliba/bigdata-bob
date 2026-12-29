@@ -1,0 +1,10 @@
+run_date,run_timestamp,job,input_subset,mode,master,status,duration_sec,return_code,log_file,error_summary
+29/12/26,29/12/26 18:16:37,job_1,input_1,local,local[*],OK,16.588,0,02-apache-spark/report/raw/logs/job_1_input_1_local.log,
+29/12/26,29/12/26 18:16:53,job_1,input_1,standalone,spark://localhost:7077,OK,22.373,0,02-apache-spark/report/raw/logs/job_1_input_1_standalone.log,
+29/12/26,29/12/26 18:17:16,job_1,input_1,yarn,yarn,OK,54.026,0,02-apache-spark/report/raw/logs/job_1_input_1_yarn.log,
+29/12/26,29/12/26 18:18:10,job_1,input_2,local,local[*],OK,19.170,0,02-apache-spark/report/raw/logs/job_1_input_2_local.log,
+29/12/26,29/12/26 18:18:29,job_1,input_2,standalone,spark://localhost:7077,OK,25.038,0,02-apache-spark/report/raw/logs/job_1_input_2_standalone.log,
+29/12/26,29/12/26 18:18:54,job_1,input_2,yarn,yarn,OK,57.065,0,02-apache-spark/report/raw/logs/job_1_input_2_yarn.log,
+29/12/26,29/12/26 18:19:51,job_1,input_3,local,local[*],OK,21.616,0,02-apache-spark/report/raw/logs/job_1_input_3_local.log,
+29/12/26,29/12/26 18:20:13,job_1,input_3,standalone,spark://localhost:7077,OK,26.893,0,02-apache-spark/report/raw/logs/job_1_input_3_standalone.log,
+29/12/26,29/12/26 18:20:40,job_1,input_3,yarn,yarn,OK,59.990,0,02-apache-spark/report/raw/logs/job_1_input_3_yarn.log,
