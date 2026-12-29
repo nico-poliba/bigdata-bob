@@ -1,0 +1,7 @@
+Dataset_Label,Region_Filter,Environment,File_Count,Size_MB,Valid_Dislikes_GT_Likes_Rows,Unique_Titles_Output,Elapsed_Real_s,Throughput_MB_s
+input_1,ALL,local,3,170.717,1671,605,38.823,4.397
+input_2,ALL,local,6,353.595,3434,1902,38.644,9.15
+input_3,ALL,local,10,514.163,5204,2973,44.883,11.456
+input_1,ALL,local,3,170.717,1671,605,41.448,4.119
+input_2,ALL,local,6,353.595,3434,1902,40.609,8.707
+input_3,ALL,local,10,514.163,5204,2973,60.104,8.555
