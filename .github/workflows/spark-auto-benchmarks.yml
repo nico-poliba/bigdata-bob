@@ -14,7 +14,7 @@ on:
         default: 'job_2'
         type: string
       modes:
-        description: 'Modalità da eseguire (spaziate: local standalone yarn)'
+        description: 'Modalità da eseguire (devono esserci tutte e 3: local standalone yarn)'
         required: false
         default: 'local standalone yarn'
         type: string
@@ -294,6 +294,7 @@ jobs:
           fi
 
       - name: Run raw benchmarks for modified jobs
+        id: bench
         env:
           EVENT_NAME: ${{ github.event_name }}
           INPUT_JOBS: ${{ inputs.jobs }}
@@ -303,6 +304,7 @@ jobs:
           JOB_2_CHANGED: ${{ steps.changes.outputs.job_2 }}
           JOB_3_CHANGED: ${{ steps.changes.outputs.job_3 }}
         run: |
+          set -e
           export PATH="$SPARK_HOME/bin:$HADOOP_HOME/bin:$PATH"
           JOBS_TO_RUN=""
           if [ "$EVENT_NAME" == "workflow_dispatch" ]; then
@@ -315,11 +317,31 @@ jobs:
             MODES_TO_RUN="local standalone yarn"
           fi
 
-          if echo " $MODES_TO_RUN " | grep -q " yarn " && [ "$EVENT_NAME" == "workflow_dispatch" ] && [ "$SETUP_YARN_LOCAL" != "true" ]; then
-            echo "ATTENZIONE: modalità yarn richiesta senza setup_yarn_local=true; rimuovo yarn per evitare falsi ERROR."
-            MODES_TO_RUN=$(echo "$MODES_TO_RUN" | sed -E 's/\byarn\b//g' | tr -s ' ' | xargs)
+          # Verifica che siano presenti TUTTE e 3 le modalità (local, standalone, yarn)
+          has_local=0
+          has_standalone=0
+          has_yarn=0
+          for m in $MODES_TO_RUN; do
+            case "$m" in
+              local) has_local=1 ;;
+              standalone) has_standalone=1 ;;
+              yarn) has_yarn=1 ;;
+            esac
+          done
+
+          if [ "$has_local" -ne 1 ] || [ "$has_standalone" -ne 1 ] || [ "$has_yarn" -ne 1 ]; then
+            echo "ATTENZIONE: benchmark non lanciato in tutte e 3 le modalità (local standalone yarn). Salto aggiornamento report/commit."
+            echo "update_report=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
 
+          if [ "$EVENT_NAME" == "workflow_dispatch" ] && [ "$SETUP_YARN_LOCAL" != "true" ]; then
+            echo "ATTENZIONE: modalità yarn richiesta senza setup_yarn_local=true. Salto aggiornamento report/commit."
+            echo "update_report=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "update_report=true" >> "$GITHUB_OUTPUT"
           mkdir -p 02-apache-spark/report/output
 
           for job in $JOBS_TO_RUN; do
@@ -345,11 +367,48 @@ jobs:
                 --output /tmp/job_3_output \
                 --summary-file 02-apache-spark/report/output/job_3.txt
             else
-              {
-                echo "JOB: ${job}"
-                echo "SUBSET: input_3"
-                grep -E "^(DONE|=== Top )" 02-apache-spark/report/raw/logs/${job}_input_3_*.log 2>/dev/null || true
-              } > "02-apache-spark/report/output/${job}.txt"
+              python3 - "$job" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+job = sys.argv[1]
+log_dir = Path("02-apache-spark/report/raw/logs")
+out_path = Path(f"02-apache-spark/report/output/{job}.txt")
+
+lines = [f"JOB: {job}", "SUBSET: input_3", ""]
+
+for mode in ("local", "standalone", "yarn"):
+    log_file = log_dir / f"{job}_input_3_{mode}.log"
+    if not log_file.exists():
+        continue
+    text = log_file.read_text(encoding="utf-8", errors="replace")
+    clean_lines = [
+        re.sub(r"^.*?:\s*", "", ln) if ln.startswith("02-apache-spark/") else ln
+        for ln in text.splitlines()
+    ]
+
+    lines.append(f"[{mode}]")
+    if job == "job_1":
+        done = [ln for ln in clean_lines if ln.startswith("DONE |")]
+        lines.extend(done or ["(nessun DONE trovato)"])
+    elif job == "job_2":
+        capturing = False
+        captured = []
+        for ln in clean_lines:
+            if ln.startswith("=== Top "):
+                capturing = True
+                captured.append(ln)
+            elif capturing:
+                if re.match(r"^\d+\.\s+", ln):
+                    captured.append(ln)
+                elif ln.strip() == "":
+                    break
+        lines.extend(captured or ["(nessun risultato Top N trovato)"])
+    lines.append("")
+
+out_path.write_text("\n".join(lines).strip() + "\n", encoding="utf-8")
+PY
             fi
           done
 
@@ -374,7 +433,7 @@ jobs:
           fi
 
       - name: Commit raw benchmark results, charts, and outputs
-        if: success()
+        if: success() && steps.bench.outputs.update_report == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
