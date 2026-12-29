@@ -459,4 +459,3 @@ PY
           else
             echo "Nessun file CSV, PNG o TXT presente, commit saltato."
           fi
-```[cite: 27]
