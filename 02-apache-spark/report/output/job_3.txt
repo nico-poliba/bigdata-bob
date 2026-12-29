@@ -1,0 +1,5 @@
+JOB: job_3
+INPUT: /tmp/yt_subsets/input_3
+MASTER: local[*]
+ELAPSED_SEC: 20.812
+TOP_CATEGORY: Music	6020771.721
