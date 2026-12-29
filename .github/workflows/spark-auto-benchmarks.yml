@@ -83,18 +83,45 @@ jobs:
           python -m pip install pyspark six kaggle matplotlib numpy
           python -c "import six, pyspark, matplotlib, numpy; print('six:', six.__file__, 'pyspark:', pyspark.__version__)"
 
+      - name: Cache Spark installation
+        id: cache-spark
+        uses: actions/cache@v4
+        with:
+          path: /opt/spark
+          key: spark-4.3.0-hadoop3-v1
+
       - name: Setup and start Spark Standalone cluster
         run: |
           set -e
           PYSPARK_VER=$(python -c "import pyspark; print(pyspark.__version__)")
           HADOOP_TAG="hadoop3"
           SPARK_TGZ="spark-${PYSPARK_VER}-bin-${HADOOP_TAG}.tgz"
-          SPARK_URL="https://archive.apache.org/dist/spark/spark-${PYSPARK_VER}/${SPARK_TGZ}"
+          URLS=(
+            "https://dlcdn.apache.org/spark/spark-${PYSPARK_VER}/${SPARK_TGZ}"
+            "https://archive.apache.org/dist/spark/spark-${PYSPARK_VER}/${SPARK_TGZ}"
+          )
 
           if [ ! -x "$SPARK_HOME/sbin/start-master.sh" ]; then
             echo "Installing Apache Spark ${PYSPARK_VER} in ${SPARK_HOME}..."
+            sudo rm -rf "$SPARK_HOME"
             sudo mkdir -p "$SPARK_HOME"
-            curl -fsSL "$SPARK_URL" -o /tmp/spark.tgz
+
+            downloaded=0
+            for url in "${URLS[@]}"; do
+              echo "Trying $url ..."
+              if curl -fL --retry 5 --retry-all-errors --retry-delay 5 --connect-timeout 20 \
+                   -o /tmp/spark.tgz "$url"; then
+                downloaded=1
+                break
+              fi
+              rm -f /tmp/spark.tgz
+            done
+
+            if [ "$downloaded" -ne 1 ]; then
+              echo "Failed to download Spark ${PYSPARK_VER} from all mirrors." >&2
+              exit 1
+            fi
+
             sudo tar -xzf /tmp/spark.tgz --strip-components=1 -C "$SPARK_HOME"
             sudo chown -R "$(id -u):$(id -g)" "$SPARK_HOME"
             rm -f /tmp/spark.tgz
@@ -109,16 +136,36 @@ jobs:
           sleep 3
 
       - name: Setup and start Hadoop/YARN
-        if: github.event_name == 'workflow_dispatch' && inputs.setup_yarn_local == 'true'
+        if: (github.event_name == 'workflow_dispatch' && inputs.setup_yarn_local == 'true') || (github.event_name == 'push')
         run: |
           set -e
           HADOOP_VER="3.3.6"
-          HADOOP_URL="https://archive.apache.org/dist/hadoop/common/hadoop-${HADOOP_VER}/hadoop-${HADOOP_VER}.tar.gz"
+          HADOOP_URLS=(
+            "https://dlcdn.apache.org/hadoop/common/hadoop-${HADOOP_VER}/hadoop-${HADOOP_VER}.tar.gz"
+            "https://archive.apache.org/dist/hadoop/common/hadoop-${HADOOP_VER}/hadoop-${HADOOP_VER}.tar.gz"
+          )
 
           if [ ! -x "$HADOOP_HOME/bin/hdfs" ]; then
             echo "Installing Hadoop ${HADOOP_VER} in ${HADOOP_HOME}..."
+            sudo rm -rf "$HADOOP_HOME"
             sudo mkdir -p "$HADOOP_HOME"
-            curl -fsSL "$HADOOP_URL" -o /tmp/hadoop.tgz
+
+            downloaded=0
+            for url in "${HADOOP_URLS[@]}"; do
+              echo "Trying $url ..."
+              if curl -fL --retry 5 --retry-all-errors --retry-delay 5 --connect-timeout 20 \
+                   -o /tmp/hadoop.tgz "$url"; then
+                downloaded=1
+                break
+              fi
+              rm -f /tmp/hadoop.tgz
+            done
+
+            if [ "$downloaded" -ne 1 ]; then
+              echo "Failed to download Hadoop ${HADOOP_VER} from all mirrors." >&2
+              exit 1
+            fi
+
             sudo tar -xzf /tmp/hadoop.tgz --strip-components=1 -C "$HADOOP_HOME"
             sudo chown -R "$(id -u):$(id -g)" "$HADOOP_HOME"
             rm -f /tmp/hadoop.tgz
@@ -186,7 +233,7 @@ jobs:
           "$HADOOP_HOME/sbin/start-yarn.sh"
 
       - name: Verify Hadoop/YARN daemons and wait for HDFS
-        if: github.event_name == 'workflow_dispatch' && inputs.setup_yarn_local == 'true'
+        if: (github.event_name == 'workflow_dispatch' && inputs.setup_yarn_local == 'true') || (github.event_name == 'push')
         run: |
           export PATH="$HADOOP_HOME/bin:$HADOOP_HOME/sbin:$PATH"
           export HADOOP_CONF_DIR="$HADOOP_HOME/etc/hadoop"
@@ -265,7 +312,7 @@ jobs:
             [ "$JOB_1_CHANGED" == "true" ] && JOBS_TO_RUN="$JOBS_TO_RUN job_1"
             [ "$JOB_2_CHANGED" == "true" ] && JOBS_TO_RUN="$JOBS_TO_RUN job_2"
             [ "$JOB_3_CHANGED" == "true" ] && JOBS_TO_RUN="$JOBS_TO_RUN job_3"
-            MODES_TO_RUN="local standalone"
+            MODES_TO_RUN="local standalone yarn"
           fi
 
           if echo " $MODES_TO_RUN " | grep -q " yarn " && [ "$EVENT_NAME" == "workflow_dispatch" ] && [ "$SETUP_YARN_LOCAL" != "true" ]; then
