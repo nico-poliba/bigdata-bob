@@ -351,47 +351,47 @@ jobs:
           mkdir -p 02-apache-spark/report/output
 
           cat <<'EOF' > /tmp/format_job_output.py
-import re
-import sys
-from pathlib import Path
+          import re
+          import sys
+          from pathlib import Path
 
-job = sys.argv[1]
-log_dir = Path("02-apache-spark/report/raw/logs")
-out_path = Path(f"02-apache-spark/report/output/{job}.txt")
+          job = sys.argv[1]
+          log_dir = Path("02-apache-spark/report/raw/logs")
+          out_path = Path(f"02-apache-spark/report/output/{job}.txt")
 
-lines = [f"JOB: {job}", "SUBSET: input_3", ""]
+          lines = [f"JOB: {job}", "SUBSET: input_3", ""]
 
-for mode in ("local", "standalone", "yarn"):
-    log_file = log_dir / f"{job}_input_3_{mode}.log"
-    if not log_file.exists():
-        continue
-    text = log_file.read_text(encoding="utf-8", errors="replace")
-    clean_lines = [
-        re.sub(r"^.*?:\s*", "", ln) if ln.startswith("02-apache-spark/") else ln
-        for ln in text.splitlines()
-    ]
+          for mode in ("local", "standalone", "yarn"):
+              log_file = log_dir / f"{job}_input_3_{mode}.log"
+              if not log_file.exists():
+                  continue
+              text = log_file.read_text(encoding="utf-8", errors="replace")
+              clean_lines = [
+                  re.sub(r"^.*?:\s*", "", ln) if ln.startswith("02-apache-spark/") else ln
+                  for ln in text.splitlines()
+              ]
 
-    lines.append(f"[{mode}]")
-    if job == "job_1":
-        done = [ln for ln in clean_lines if ln.startswith("DONE |")]
-        lines.extend(done or ["(nessun DONE trovato)"])
-    elif job == "job_2":
-        capturing = False
-        captured = []
-        for ln in clean_lines:
-            if ln.startswith("=== Top "):
-                capturing = True
-                captured.append(ln)
-            elif capturing:
-                if re.match(r"^\d+\.\s+", ln):
-                    captured.append(ln)
-                elif ln.strip() == "":
-                    break
-        lines.extend(captured or ["(nessun risultato Top N trovato)"])
-    lines.append("")
+              lines.append(f"[{mode}]")
+              if job == "job_1":
+                  done = [ln for ln in clean_lines if ln.startswith("DONE |")]
+                  lines.extend(done or ["(nessun DONE trovato)"])
+              elif job == "job_2":
+                  capturing = False
+                  captured = []
+                  for ln in clean_lines:
+                      if ln.startswith("=== Top "):
+                          capturing = True
+                          captured.append(ln)
+                      elif capturing:
+                          if re.match(r"^\d+\.\s+", ln):
+                              captured.append(ln)
+                          elif ln.strip() == "":
+                              break
+                  lines.extend(captured or ["(nessun risultato Top N trovato)"])
+              lines.append("")
 
-out_path.write_text("\n".join(lines).strip() + "\n", encoding="utf-8")
-EOF
+          out_path.write_text("\n".join(lines).strip() + "\n", encoding="utf-8")
+          EOF
 
           for job in $JOBS_TO_RUN; do
             echo "Running benchmark for $job (modes: $MODES_TO_RUN)..."
