@@ -1,5 +1,9 @@
-import sys
+import argparse
+import os
 import time
+from pathlib import Path
+from urllib.parse import urlparse
+
 from pyspark.sql import SparkSession
 from pyspark.sql.functions import (
     avg,
@@ -17,19 +21,55 @@ from pyspark.sql.functions import (
     upper,
 )
 
+REMOTE_SCHEMES = {"hdfs", "s3a", "s3", "gs", "gcs", "abfs", "abfss", "wasbs", "viewfs"}
 
-def main():
-    if len(sys.argv) != 3:
-        print("Uso: spark-submit job3_category_avg.py <input_dir> <output_dir>")
-        sys.exit(1)
 
-    input_dir = sys.argv[1].rstrip("/")
-    output_dir = sys.argv[2].rstrip("/")
+def is_remote_uri(path: str) -> bool:
+    return urlparse(path).scheme.lower() in REMOTE_SCHEMES
 
+
+def resolve_repo_root() -> Path:
+    return Path(__file__).resolve().parents[3]
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Spark Job 3: category highest avg views")
+    parser.add_argument(
+        "--input",
+        "--input-dir",
+        dest="input_dir",
+        required=True,
+        help="Cartella locale o URI HDFS contenente *.csv e *_category_id.json",
+    )
+    parser.add_argument(
+        "--output",
+        "--output-dir",
+        dest="output_dir",
+        default=None,
+        help="Cartella opzionale per il TSV Spark (mode overwrite)",
+    )
+    parser.add_argument(
+        "--summary-file",
+        default="02-apache-spark/report/output/job_3.txt",
+        help="Percorso file TXT riepilogativo (default: 02-apache-spark/report/output/job_3.txt)",
+    )
+    return parser.parse_args()
+
+
+def write_summary_txt(summary_path: Path, lines: list[str]) -> None:
+    summary_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = summary_path.with_suffix(summary_path.suffix + ".tmp")
+    tmp_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    tmp_path.replace(summary_path)
+
+
+def main() -> None:
+    args = parse_args()
+    input_dir = args.input_dir.rstrip("/")
     csv_pattern = f"{input_dir}/*.csv"
     json_pattern = f"{input_dir}/*_category_id.json"
 
-    start_time = time.time()
+    start_time = time.perf_counter()
 
     spark = (
         SparkSession.builder
@@ -76,7 +116,6 @@ def main():
                 trim(col("category_id").cast("string")).alias("category_id"),
                 col("views").cast("long").alias("views"),
             )
-            # Pulizia: scarta righe corrotte/spezzate e views non valide o negative
             .filter(
                 col("trending_date").rlike(r"^\d{2}\.\d{2}\.\d{2}$")
                 & col("category_id").isNotNull()
@@ -96,7 +135,7 @@ def main():
             )
         )
 
-        # 4. Calcolo della media delle views per categoria ed estrazione del massimo globale
+        # 4. Media views per categoria ed estrazione del massimo globale
         result_df = (
             enriched_df
             .groupBy("category_title")
@@ -105,24 +144,44 @@ def main():
             .limit(1)
         )
 
-        # Stampa a console del risultato
+        top_rows = result_df.collect()
         print("\n=== RISULTATO JOB 3 ===")
         result_df.show(truncate=False)
 
-        # Salvataggio in output (un singolo file TSV compatibile con lo stile MapReduce)
-        (
-            result_df
-            .coalesce(1)
-            .write
-            .mode("overwrite")
-            .option("sep", "\t")
-            .option("header", "false")
-            .csv(output_dir)
-        )
+        if args.output_dir:
+            (
+                result_df
+                .coalesce(1)
+                .write
+                .mode("overwrite")
+                .option("sep", "\t")
+                .option("header", "false")
+                .csv(args.output_dir)
+            )
 
-        elapsed = time.time() - start_time
+        elapsed = time.perf_counter() - start_time
         print(f"Tempo di esecuzione totale (Spark Job 3): {elapsed:.3f} s\n")
 
+        repo_root = resolve_repo_root()
+        summary_path = (
+            Path(args.summary_file)
+            if Path(args.summary_file).is_absolute()
+            else repo_root / args.summary_file
+        )
+
+        lines = [
+            "JOB: job_3",
+            f"INPUT: {input_dir}",
+            f"MASTER: {spark.sparkContext.master}",
+            f"ELAPSED_SEC: {elapsed:.3f}",
+        ]
+        if top_rows:
+            row = top_rows[0]
+            lines.append(f"TOP_CATEGORY: {row['category_title']}\t{float(row['avg_views']):.3f}")
+        else:
+            lines.append("TOP_CATEGORY: NONE")
+
+        write_summary_txt(summary_path, lines)
     finally:
         spark.stop()
 
