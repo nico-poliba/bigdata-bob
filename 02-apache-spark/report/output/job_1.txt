@@ -1,5 +1,11 @@
 JOB: job_1
 SUBSET: input_3
-02-apache-spark/report/raw/logs/job_1_input_3_local.log:DONE | Env=local | Label=input_3 | Files=10 | SizeMB=514.16 | ValidRows=5204 | UniqueTitles=2973 | ThroughputMBs=33.532 | Time=15.334s
-02-apache-spark/report/raw/logs/job_1_input_3_standalone.log:DONE | Env=standalone | Label=input_3 | Files=10 | SizeMB=514.16 | ValidRows=5204 | UniqueTitles=2973 | ThroughputMBs=27.144 | Time=18.942s
-02-apache-spark/report/raw/logs/job_1_input_3_yarn.log:DONE | Env=yarn | Label=input_3 | Files=10 | SizeMB=514.16 | ValidRows=5204 | UniqueTitles=2973 | ThroughputMBs=21.578 | Time=23.828s
+
+[local]
+DONE | Env=local | Label=input_3 | Files=10 | SizeMB=514.16 | ValidRows=5204 | UniqueTitles=2973 | ThroughputMBs=34.649 | Time=14.839s
+
+[standalone]
+DONE | Env=standalone | Label=input_3 | Files=10 | SizeMB=514.16 | ValidRows=5204 | UniqueTitles=2973 | ThroughputMBs=27.627 | Time=18.611s
+
+[yarn]
+DONE | Env=yarn | Label=input_3 | Files=10 | SizeMB=514.16 | ValidRows=5204 | UniqueTitles=2973 | ThroughputMBs=21.228 | Time=24.220s
