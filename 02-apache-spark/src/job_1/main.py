@@ -131,6 +131,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--label", default=None)
     parser.add_argument("--region-filter", default="ALL")
     parser.add_argument("--multiline", action="store_true")
+    parser.add_argument(
+        "--print-top",
+        type=int,
+        default=0,
+        help="Numero opzionale di titoli da stampare su stdout (0 = nessuno)",
+    )
     return parser.parse_args()
 
 
@@ -146,6 +152,9 @@ def main() -> None:
         .getOrCreate()
     )
     spark.sparkContext.setLogLevel("WARN")
+
+    filtered_df = None
+    unique_titles_df = None
 
     try:
         env_name = resolve_environment(spark.sparkContext.master)
@@ -196,15 +205,20 @@ def main() -> None:
             filtered_df
             .select(F.col("title_clean").alias("title"))
             .dropDuplicates(["title"])
+            .orderBy("title")
             .cache()
         )
 
         unique_count = unique_titles_df.count()
-        if args.output_path:
-            unique_titles_df.write.mode("overwrite").text(args.output_path)
 
-        unique_titles_df.unpersist()
-        filtered_df.unpersist()
+        if args.output_path:
+            unique_titles_df.coalesce(1).write.mode("overwrite").text(args.output_path)
+
+        if args.print_top > 0:
+            sample_rows = unique_titles_df.limit(args.print_top).collect()
+            print(f"=== Sample {len(sample_rows)} Titles (dislikes > likes) ===")
+            for idx, r in enumerate(sample_rows, start=1):
+                print(f"{idx}. {r['title']}")
 
         elapsed = time.perf_counter() - t0
         throughput = (size_mb / elapsed) if elapsed > 0 else 0.0
@@ -215,6 +229,10 @@ def main() -> None:
             f"ThroughputMBs={throughput:.3f} | Time={elapsed:.3f}s"
         )
     finally:
+        if unique_titles_df is not None:
+            unique_titles_df.unpersist()
+        if filtered_df is not None:
+            filtered_df.unpersist()
         spark.stop()
 
 

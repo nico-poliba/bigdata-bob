@@ -317,12 +317,22 @@ jobs:
             MODES_TO_RUN="local standalone yarn"
           fi
 
-          JOBS_TO_RUN=$(echo "$JOBS_TO_RUN" | xargs)
+          JOBS_TO_RUN=$(echo "${JOBS_TO_RUN//,/ }" | sed -E 's/\bjob([123])\b/job_\1/g' | tr -s ' ' | xargs)
           if [ -z "$JOBS_TO_RUN" ]; then
             echo "Nessun job da eseguire. Salto aggiornamento report/commit."
             echo "update_report=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+
+          for j in $JOBS_TO_RUN; do
+            case "$j" in
+              job_1|job_2|job_3) ;;
+              *)
+                echo "Errore: job non valido '$j' (ammessi: job_1, job_2, job_3)." >&2
+                exit 1
+                ;;
+            esac
+          done
 
           has_local=0
           has_standalone=0
@@ -415,6 +425,20 @@ jobs:
                 --input /tmp/yt_subsets/input_3 \
                 --output /tmp/job_3_output \
                 --summary-file 02-apache-spark/report/output/job_3.txt
+            elif [ "$job" == "job_1" ]; then
+              rm -rf /tmp/job_1_output
+              spark-submit --master local[*] \
+                --conf spark.hadoop.fs.defaultFS=file:/// \
+                02-apache-spark/src/job_1/main.py \
+                --input /tmp/yt_subsets/input_3 \
+                --output /tmp/job_1_output
+              {
+                echo "JOB: job_1"
+                echo "SUBSET: input_3"
+                echo "CONDITION: dislikes > likes"
+                echo "UNIQUE_TITLES:"
+                cat /tmp/job_1_output/part-* | sort
+              } > 02-apache-spark/report/output/job_1.txt
             else
               python3 /tmp/format_job_output.py "$job"
             fi
